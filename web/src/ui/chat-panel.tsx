@@ -23,8 +23,14 @@ export function ChatPanel({ entries, canSend, onSend }: ChatPanelProps) {
       <ol aria-label="Messages">
         {entries.map((entry, index) => (
           <li key={index}>
-            <strong>{entry.author === "user" ? `You → ${entry.agentId}:` : `${entry.agentId}:`}</strong>{" "}
-            <span>{entry.text}</span>
+            {entry.author === "system" ? (
+              <em>{entry.text}</em>
+            ) : (
+              <>
+                <strong>{entry.author === "user" ? `You → ${entry.agentId}:` : `${entry.agentId}:`}</strong>{" "}
+                <span>{entry.text}</span>
+              </>
+            )}
           </li>
         ))}
       </ol>

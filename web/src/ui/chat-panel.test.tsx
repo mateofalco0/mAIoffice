@@ -52,4 +52,17 @@ describe("ChatPanel", () => {
     expect(screen.getByText("chelo:")).toBeTruthy();
     expect(screen.getByText("hi, I am chelo")).toBeTruthy();
   });
+
+  it("shows notices from the office without an author", () => {
+    render(
+      <ChatPanel
+        entries={[{ author: "system", agentId: "mailer", text: "Agent mailer was created." }]}
+        canSend
+        onSend={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Agent mailer was created.")).toBeTruthy();
+    expect(screen.queryByText("mailer:")).toBeNull();
+  });
 });

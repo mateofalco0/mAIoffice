@@ -1,3 +1,16 @@
-import type { AgentReplied, AgentStatusChanged } from "../protocol/messages";
+import type {
+  AgentCreated,
+  AgentCreationFailed,
+  AgentReplied,
+  AgentsListed,
+  AgentStatusChanged,
+  AgentUsageReported,
+} from "../protocol/messages";
 
-export type ServerMessage = AgentStatusChanged | AgentReplied;
+export type ServerMessage =
+  | AgentStatusChanged
+  | AgentReplied
+  | AgentsListed
+  | AgentCreated
+  | AgentCreationFailed
+  | AgentUsageReported;

@@ -1,3 +1,3 @@
-import type { AgentCreateRequested, ChatMessageSent } from "../protocol/messages";
+import type { AgentCreateRequested, AgentsListRequested, ChatMessageSent } from "../protocol/messages";
 
-export type BrowserMessage = ChatMessageSent | AgentCreateRequested;
+export type BrowserMessage = ChatMessageSent | AgentCreateRequested | AgentsListRequested;

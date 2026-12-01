@@ -1,5 +1,5 @@
-import type { AgentStatus } from "../protocol/messages";
 import type { ServerMessage } from "../domain/server-message";
+import type { AgentStatus, AgentSummary } from "../protocol/messages";
 
 const KNOWN_STATUSES: readonly string[] = ["idle", "working", "waiting_for_input"];
 
@@ -15,6 +15,18 @@ function isStatus(value: unknown): value is AgentStatus {
   return typeof value === "string" && KNOWN_STATUSES.includes(value);
 }
 
+function isAgentSummary(value: unknown): value is AgentSummary {
+  return isRecord(value) && isText(value.name) && isText(value.description);
+}
+
+function isNonNegativeNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isCount(value: unknown): value is number {
+  return isNonNegativeNumber(value) && Number.isInteger(value);
+}
+
 // The server already validated the message, but a page must not trust what arrives over the wire.
 export function parseServerMessage(raw: string): ServerMessage | null {
   let parsed: unknown;
@@ -24,12 +36,29 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     return null;
   }
   if (!isRecord(parsed)) return null;
-  const { type, agent_id: agentId, status, text } = parsed;
+  const { type, agent_id: agentId, status, text, agents, agent, name, reason } = parsed;
   if (type === "agent_status_changed" && isText(agentId) && isStatus(status)) {
     return { type, agent_id: agentId, status };
   }
   if (type === "agent_replied" && isText(agentId) && isText(text)) {
     return { type, agent_id: agentId, text };
+  }
+  if (type === "agents_listed" && Array.isArray(agents) && agents.every(isAgentSummary)) {
+    return { type, agents: agents.map(({ name, description }) => ({ name, description })) };
+  }
+  if (type === "agent_created" && isAgentSummary(agent)) {
+    return { type, agent: { name: agent.name, description: agent.description } };
+  }
+  if (type === "agent_creation_failed" && isText(name) && isText(reason)) {
+    return { type, name, reason };
+  }
+  if (
+    type === "agent_usage_reported" &&
+    isText(agentId) &&
+    isNonNegativeNumber(parsed.total_cost_usd) &&
+    isCount(parsed.turns)
+  ) {
+    return { type, agent_id: agentId, total_cost_usd: parsed.total_cost_usd, turns: parsed.turns };
   }
   return null;
 }

@@ -86,4 +86,78 @@ describe("the office", () => {
 
     expect(before.chat).toEqual([]);
   });
+
+  describe("agents the connector reports", () => {
+    const mailer = { name: "mailer", description: "Writes email" };
+
+    it("adds the listed agents as idle, with their description", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agents_listed",
+        agents: [mailer],
+      });
+
+      expect(state.agents).toEqual([
+        { id: "chelo", status: "idle" },
+        { id: "mailer", status: "idle", description: "Writes email" },
+      ]);
+    });
+
+    it("keeps what it already knew about a listed agent", () => {
+      const working = applyServerMessage(initialOfficeState(), {
+        type: "agent_status_changed",
+        agent_id: "mailer",
+        status: "working",
+      });
+
+      const state = applyServerMessage(working, { type: "agents_listed", agents: [mailer] });
+
+      expect(state.agents[1]).toEqual({ id: "mailer", status: "working", description: "Writes email" });
+    });
+
+    it("adds a created agent and says so in the chat", () => {
+      const state = applyServerMessage(initialOfficeState(), { type: "agent_created", agent: mailer });
+
+      expect(state.agents.map((agent) => agent.id)).toEqual(["chelo", "mailer"]);
+      expect(state.chat).toEqual([{ author: "system", agentId: "mailer", text: "Agent mailer was created." }]);
+    });
+
+    it("explains in the chat why an agent could not be created", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agent_creation_failed",
+        name: "mailer",
+        reason: "An agent with that name already exists.",
+      });
+
+      expect(state.chat).toEqual([
+        {
+          author: "system",
+          agentId: "mailer",
+          text: "Agent mailer could not be created: An agent with that name already exists.",
+        },
+      ]);
+      expect(state.agents).toHaveLength(1);
+    });
+
+    it("records what an agent has spent", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agent_usage_reported",
+        agent_id: "chelo",
+        total_cost_usd: 0.114,
+        turns: 2,
+      });
+
+      expect(state.agents[0]).toEqual({ id: "chelo", status: "idle", totalCostUsd: 0.114, turns: 2 });
+    });
+
+    it("records the spend of an agent it had not seen", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agent_usage_reported",
+        agent_id: "builder",
+        total_cost_usd: 0.5,
+        turns: 1,
+      });
+
+      expect(state.agents[1]).toEqual({ id: "builder", status: "idle", totalCostUsd: 0.5, turns: 1 });
+    });
+  });
 });
