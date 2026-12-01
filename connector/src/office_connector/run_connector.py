@@ -3,7 +3,6 @@ import shutil
 from contextlib import AbstractAsyncContextManager
 
 from office_connector.agent_folder import AgentFolder
-from office_connector.agent_settings import DEFAULT_AGENT_SETTINGS
 from office_connector.approval_server import ApprovalServer
 from office_connector.claude_process_factory import ClaudeProcessFactory
 from office_connector.connector import Connector
@@ -47,10 +46,7 @@ async def run(settings: Settings, console: Console, sleep: Sleep = real_sleep) -
         ledger,
         agent_settings,
     )
-    pool = SessionPool(
-        factory,
-        lambda agent: (agent_settings.lookup(agent) or DEFAULT_AGENT_SETTINGS).fresh_each_task,
-    )
+    pool = SessionPool(factory)
     broker = PermissionBroker(pool, settings.permission_timeout_seconds)
     catalog = OfficeCatalog(AgentFolder(settings.agents_dir), agent_settings)
     # The sessions are built first and the approval server last: Claude needs its address,

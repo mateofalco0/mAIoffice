@@ -14,6 +14,9 @@ from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status import AgentStatus
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.agent_summary import AgentSummary
+from office_protocol.agent_update_failed import AgentUpdateFailed
+from office_protocol.agent_update_requested import AgentUpdateRequested
+from office_protocol.agent_updated import AgentUpdated
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
@@ -239,3 +242,68 @@ def test_a_fresh_conversation_with_an_agent_that_does_not_exist_is_answered_with
     assert isinstance(reply, AgentReplied)
     assert reply.agent_id == "ghost"
     assert sessions.ended == []
+
+
+def _teaching() -> AgentUpdateRequested:
+    return AgentUpdateRequested(
+        name="mailer",
+        description="Writes better",
+        model="haiku",
+        instructions="Be brief.",
+        sector=2,
+    )
+
+
+def test_teaching_an_agent_answers_with_the_agent_as_it_is_now() -> None:
+    catalog = FakeAgentCatalog([AgentSummary(name="mailer", description="Writes mail")])
+    router, sessions = _router(catalog)
+
+    outgoing = asyncio.run(router.handle(_teaching()))
+
+    assert outgoing == [
+        AgentUpdated(agent=AgentSummary(name="mailer", description="Writes better", sector=2))
+    ]
+    assert sessions.ended == []
+
+
+def test_teaching_an_agent_that_does_not_exist_says_so() -> None:
+    catalog = FakeAgentCatalog()
+    catalog.failure = AgentNotFoundError("mailer")
+    router, _ = _router(catalog)
+
+    [failure] = asyncio.run(router.handle(_teaching()))
+
+    assert isinstance(failure, AgentUpdateFailed)
+    assert "no agent" in failure.reason
+
+
+def test_teaching_an_agent_into_a_full_sector_says_so() -> None:
+    catalog = FakeAgentCatalog()
+    catalog.failure = SectorFullError(2)
+    router, _ = _router(catalog)
+
+    [failure] = asyncio.run(router.handle(_teaching()))
+
+    assert isinstance(failure, AgentUpdateFailed)
+    assert "full" in failure.reason
+
+
+def test_an_agent_file_that_cannot_be_rewritten_is_reported_with_the_cause() -> None:
+    catalog = FakeAgentCatalog()
+    catalog.failure = OSError(13, "Permission denied")
+    router, _ = _router(catalog)
+
+    [failure] = asyncio.run(router.handle(_teaching()))
+
+    assert isinstance(failure, AgentUpdateFailed)
+    assert "Permission denied" in failure.reason
+
+
+def test_a_rewrite_error_without_a_description_is_still_reported() -> None:
+    catalog = FakeAgentCatalog()
+    catalog.failure = OSError()
+    router, _ = _router(catalog)
+
+    [failure] = asyncio.run(router.handle(_teaching()))
+
+    assert isinstance(failure, AgentUpdateFailed)

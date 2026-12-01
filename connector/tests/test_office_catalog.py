@@ -4,6 +4,7 @@ import pytest
 from fake_agent_settings import FakeAgentSettings
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_summary import AgentSummary
+from office_protocol.agent_update_requested import AgentUpdateRequested
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
 from office_connector.agent_folder import AgentFolder
@@ -34,12 +35,17 @@ def _catalog(tmp_path: Path) -> tuple[OfficeCatalog, FakeAgentSettings]:
 def test_a_created_agent_is_placed_in_its_sector_and_remembers_its_settings(tmp_path: Path) -> None:
     catalog, settings = _catalog(tmp_path)
 
-    summary = catalog.create(_request(sector=2, connectors=True, fresh_each_task=True))
+    summary = catalog.create(_request(sector=2, connectors=["gmail", "google-docs"]))
 
-    assert summary == AgentSummary(name="mailer", description="Writes email", sector=2)
-    assert settings.lookup("mailer") == AgentSettings(
-        sector=2, connectors=True, fresh_each_task=True
+    assert summary == AgentSummary(
+        name="mailer",
+        description="Writes email",
+        model="sonnet",
+        instructions="Draft emails.",
+        sector=2,
+        connectors=("gmail", "google-docs"),
     )
+    assert settings.lookup("mailer") == AgentSettings(sector=2, connectors=("gmail", "google-docs"))
     assert (tmp_path / "mailer.md").exists()
 
 
@@ -111,9 +117,74 @@ def test_dismissing_an_agent_deletes_its_file_and_forgets_its_settings(tmp_path:
 
 def test_dismissing_an_agent_that_does_not_exist_changes_nothing(tmp_path: Path) -> None:
     catalog, settings = _catalog(tmp_path)
-    settings.remember("ghost", AgentSettings(sector=1, connectors=False, fresh_each_task=False))
+    settings.remember("ghost", AgentSettings(sector=1, connectors=()))
 
     with pytest.raises(AgentNotFoundError):
         catalog.dismiss("ghost")
 
     assert settings.lookup("ghost") is not None
+
+
+def _teaching(name: str = "mailer", sector: int = 0, **extra: object) -> AgentUpdateRequested:
+    return AgentUpdateRequested.model_validate(
+        {
+            "name": name,
+            "description": "Writes better email",
+            "model": "haiku",
+            "instructions": "Draft short emails.",
+            "sector": sector,
+            **extra,
+        }
+    )
+
+
+def test_teaching_an_agent_changes_its_file_and_what_is_remembered_about_it(tmp_path: Path) -> None:
+    catalog, settings = _catalog(tmp_path)
+    catalog.create(_request(sector=0))
+
+    summary = catalog.update(_teaching(sector=2, connectors=["gmail"]))
+
+    assert summary.sector == 2 and summary.connectors == ("gmail",)
+    assert settings.lookup("mailer") == AgentSettings(sector=2, connectors=("gmail",))
+    assert "Draft short emails." in (tmp_path / "mailer.md").read_text(encoding="utf-8")
+
+
+def test_the_list_says_which_connected_apps_each_agent_has(tmp_path: Path) -> None:
+    catalog, _ = _catalog(tmp_path)
+    catalog.create(_request(connectors=["google-drive"]))
+
+    [agent] = catalog.list_agents()
+
+    assert agent.connectors == ("google-drive",)
+
+
+def test_an_agent_can_stay_in_its_own_full_sector_when_it_is_taught(tmp_path: Path) -> None:
+    catalog, _ = _catalog(tmp_path)
+    for index in range(MAX_AGENTS_PER_SECTOR):
+        catalog.create(_request(f"agent-{index}", sector=1))
+
+    summary = catalog.update(_teaching("agent-0", sector=1))
+
+    assert summary.sector == 1
+
+
+def test_an_agent_cannot_be_moved_into_a_full_sector(tmp_path: Path) -> None:
+    catalog, settings = _catalog(tmp_path)
+    for index in range(MAX_AGENTS_PER_SECTOR):
+        catalog.create(_request(f"agent-{index}", sector=1))
+    catalog.create(_request("outsider", sector=0))
+
+    with pytest.raises(SectorFullError):
+        catalog.update(_teaching("outsider", sector=1))
+
+    assert settings.lookup("outsider") == AgentSettings(sector=0, connectors=())
+    assert "Draft emails." in (tmp_path / "outsider.md").read_text(encoding="utf-8")
+
+
+def test_teaching_an_agent_that_does_not_exist_changes_nothing(tmp_path: Path) -> None:
+    catalog, settings = _catalog(tmp_path)
+
+    with pytest.raises(AgentNotFoundError):
+        catalog.update(_teaching("ghost"))
+
+    assert settings.lookup("ghost") is None

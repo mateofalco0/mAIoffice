@@ -5,6 +5,9 @@ from office_protocol.agent_dismiss_requested import AgentDismissRequested
 from office_protocol.agent_dismissal_failed import AgentDismissalFailed
 from office_protocol.agent_dismissed import AgentDismissed
 from office_protocol.agent_replied import AgentReplied
+from office_protocol.agent_update_failed import AgentUpdateFailed
+from office_protocol.agent_update_requested import AgentUpdateRequested
+from office_protocol.agent_updated import AgentUpdated
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
@@ -53,6 +56,8 @@ class MessageRouter:
             return [await self._dismiss_agent(message)]
         if isinstance(message, ConversationResetRequested):
             return await self._reset_conversation(message)
+        if isinstance(message, AgentUpdateRequested):
+            return [self._update_agent(message)]
         if isinstance(message, PermissionAnswered):
             self._permissions.answer(message.request_id, message.allowed)
             return []
@@ -95,6 +100,19 @@ class MessageRouter:
             cause = error.strerror or type(error).__name__
             return AgentCreationFailed(
                 name=request.name, reason=f"The agent file could not be written: {cause}."
+            )
+
+    def _update_agent(self, request: AgentUpdateRequested) -> OutgoingMessage:
+        try:
+            return AgentUpdated(agent=self._catalog.update(request))
+        except AgentNotFoundError:
+            return AgentUpdateFailed(name=request.name, reason=NOT_FOUND_REASON)
+        except SectorFullError:
+            return AgentUpdateFailed(name=request.name, reason=SECTOR_FULL_REASON)
+        except OSError as error:
+            cause = error.strerror or type(error).__name__
+            return AgentUpdateFailed(
+                name=request.name, reason=f"The agent file could not be rewritten: {cause}."
             )
 
     async def _dismiss_agent(self, request: AgentDismissRequested) -> OutgoingMessage:

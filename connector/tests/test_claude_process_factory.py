@@ -95,9 +95,7 @@ def test_a_session_that_cannot_be_resumed_is_forgotten() -> None:
 
 
 def test_an_agent_only_gets_the_connected_apps_when_its_settings_ask_for_them() -> None:
-    settings = FakeAgentSettings(
-        {"inbox": AgentSettings(sector=1, connectors=True, fresh_each_task=False)}
-    )
+    settings = FakeAgentSettings({"inbox": AgentSettings(sector=1, connectors=("gmail",))})
     factory = _factory(settings=settings)
 
     assert "--strict-mcp-config" not in factory.prepare("inbox")
@@ -109,6 +107,6 @@ def test_chelo_keeps_the_connected_apps_only_while_some_agent_needs_them() -> No
     factory = _factory(settings=settings)
     assert "--strict-mcp-config" in factory.prepare("chelo")
 
-    settings.remember("inbox", AgentSettings(sector=1, connectors=True, fresh_each_task=False))
+    settings.remember("inbox", AgentSettings(sector=1, connectors=("gmail",)))
 
     assert "--strict-mcp-config" not in factory.prepare("chelo")

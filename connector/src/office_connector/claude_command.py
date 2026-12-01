@@ -1,5 +1,8 @@
+from collections.abc import Sequence
+
 from office_connector.approval_tool import PERMISSION_PROMPT_TOOL
 from office_connector.chelo_prompt import chelo_prompt
+from office_connector.connector_apps import denied_connector_tools
 from office_connector.orchestrator_mode import OrchestratorMode
 from office_connector.session_start import SessionStart
 
@@ -11,7 +14,7 @@ def build_claude_command(
     mcp_config: str,
     mode: OrchestratorMode,
     session: SessionStart,
-    connectors: bool,
+    connectors: Sequence[str],
 ) -> list[str]:
     command = [
         claude_path,
@@ -35,8 +38,11 @@ def build_claude_command(
         "--resume" if session.resume else "--session-id",
         session.session_id,
     ]
-    if not connectors:
-        # Only the servers passed above load, which leaves the connected apps out of the context.
+    if connectors:
+        # The apps chosen stay, and the other connectors Office knows of leave the context.
+        command += ["--disallowedTools", ",".join(denied_connector_tools(connectors))]
+    else:
+        # Only the servers passed above load, which leaves every connected app out of the context.
         command.append("--strict-mcp-config")
     if agent is None:
         prompt = ["--append-system-prompt", chelo_prompt(mode)]

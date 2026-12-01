@@ -1,6 +1,8 @@
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
+
+from office_protocol.orchestrator import ORCHESTRATOR_NAME
 
 from office_connector.agent_session import AgentSession
 from office_connector.claude_events.turn_finished import TurnFinished
@@ -10,18 +12,11 @@ from office_connector.outgoing_message import OutgoingMessage
 from office_connector.runner_factory import RunnerFactory
 
 
-def _never_fresh(_agent_id: str) -> bool:
-    return False
-
-
 class SessionPool:
     """One Claude session per agent, opened when the agent first receives a message."""
 
-    def __init__(
-        self, factory: RunnerFactory, fresh_each_task: Callable[[str], bool] = _never_fresh
-    ) -> None:
+    def __init__(self, factory: RunnerFactory) -> None:
         self._factory = factory
-        self._fresh_each_task = fresh_each_task
         self._sessions: dict[str, AgentSession] = {}
         self._outgoing: asyncio.Queue[OutgoingMessage] = asyncio.Queue()
 
@@ -81,7 +76,7 @@ class SessionPool:
 
     async def _open(self, agent_id: str) -> AgentSession:
         runner = await self._factory.start(agent_id)
-        translator = EventTranslator(agent_id, fresh_each_task=self._fresh_each_task(agent_id))
+        translator = EventTranslator(agent_id)
         pump = asyncio.create_task(self._pump(agent_id, runner, translator))
         session = AgentSession(runner, translator, pump)
         self._sessions[agent_id] = session
@@ -98,9 +93,10 @@ class SessionPool:
             if (
                 isinstance(event, TurnFinished)
                 and not event.is_error
-                and self._fresh_each_task(agent_id)
+                and agent_id != ORCHESTRATOR_NAME
             ):
-                # The task is done and its answer is out, so the next one starts from nothing. The
+                # The task is done and its answer is out, so the next one starts from nothing, which
+                # keeps the context small. Chelo is the exception: its conversation goes on. The
                 # session is forgotten first, so a message sent right now opens a new one.
                 ended_on_purpose = True
                 self._sessions.pop(agent_id, None)

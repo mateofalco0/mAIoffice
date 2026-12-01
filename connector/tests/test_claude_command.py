@@ -14,7 +14,7 @@ def _command(
     config: str = "{}",
     mode: OrchestratorMode = OrchestratorMode.CHAT,
     session: SessionStart = NEW,
-    connectors: bool = False,
+    connectors: tuple[str, ...] = (),
 ) -> list[str]:
     return build_claude_command(path, agent, budget, config, mode, session, connectors)
 
@@ -108,13 +108,24 @@ def test_no_session_loads_the_skills_and_commands_that_agents_never_use() -> Non
         assert "--disable-slash-commands" in _command(agent)
 
 
-def test_a_session_only_loads_the_connected_apps_of_agents_that_asked_for_them() -> None:
-    assert "--strict-mcp-config" in _command("mailer", connectors=False)
-    assert "--strict-mcp-config" not in _command("mailer", connectors=True)
+def test_a_session_with_no_connected_apps_loads_none_of_them() -> None:
+    command = _command("mailer", connectors=())
+
+    assert "--strict-mcp-config" in command
+    assert "--disallowedTools" not in command
+
+
+def test_a_session_with_connected_apps_loads_them_but_leaves_out_the_others() -> None:
+    command = _command("mailer", connectors=("gmail",))
+
+    assert "--strict-mcp-config" not in command
+    denied = command[command.index("--disallowedTools") + 1].split(",")
+    assert "mcp__claude_ai_Google_Drive__*" in denied
+    assert "mcp__claude_ai_Gmail__*" not in denied
 
 
 def test_the_office_approval_tool_is_still_loaded_when_other_servers_are_left_out() -> None:
-    command = _command("mailer", config="CFG", connectors=False)
+    command = _command("mailer", config="CFG", connectors=())
 
     assert "--strict-mcp-config" in command
     assert command[command.index("--mcp-config") + 1] == "CFG"

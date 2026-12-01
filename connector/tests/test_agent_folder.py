@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_summary import AgentSummary
+from office_protocol.agent_update_requested import AgentUpdateRequested
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
 from office_connector.agent_folder import AgentFolder
@@ -20,7 +21,12 @@ def test_creates_the_agent_file_and_the_folder_if_missing(tmp_path: Path) -> Non
 
     summary = AgentFolder(folder).create(_request())
 
-    assert summary == AgentSummary(name="mailer", description="Writes email")
+    assert summary == AgentSummary(
+        name="mailer",
+        description="Writes email",
+        model="sonnet",
+        instructions="Draft emails.",
+    )
     assert "Draft emails." in (folder / "mailer.md").read_text(encoding="utf-8")
 
 
@@ -150,3 +156,57 @@ def test_a_file_that_is_not_an_agent_is_never_deleted(tmp_path: Path) -> None:
         AgentFolder(tmp_path).dismiss("mailer")
 
     assert (tmp_path / "mailer.md").exists()
+
+
+def test_teaching_an_agent_rewrites_its_file_with_the_new_definition(tmp_path: Path) -> None:
+    catalog = AgentFolder(tmp_path)
+    catalog.create(_request())
+
+    summary = catalog.update(
+        AgentUpdateRequested(
+            name="mailer",
+            description="Writes careful email",
+            model="haiku",
+            instructions="Draft short emails.",
+            tools=("Read",),
+            max_turns=3,
+        )
+    )
+
+    assert summary.description == "Writes careful email"
+    text = (tmp_path / "mailer.md").read_text(encoding="utf-8")
+    assert "Draft short emails." in text and "Draft emails." not in text
+    assert "model: haiku" in text and "maxTurns: 3" in text
+
+
+def test_teaching_finds_the_agent_by_its_name_even_in_a_subfolder(tmp_path: Path) -> None:
+    (tmp_path / "team").mkdir()
+    path = tmp_path / "team" / "other-file.md"
+    path.write_text("---\nname: mailer\ndescription: Old\n---\nOld body.\n", encoding="utf-8")
+
+    AgentFolder(tmp_path).update(
+        AgentUpdateRequested(
+            name="mailer", description="New", model="haiku", instructions="New body."
+        )
+    )
+
+    assert "New body." in path.read_text(encoding="utf-8")
+    assert not (tmp_path / "mailer.md").exists()
+
+
+def test_teaching_an_agent_that_does_not_exist_says_so_and_writes_nothing(tmp_path: Path) -> None:
+    with pytest.raises(AgentNotFoundError):
+        AgentFolder(tmp_path).update(
+            AgentUpdateRequested(name="ghost", description="x", model="haiku", instructions="y")
+        )
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_listing_an_agent_gives_its_whole_definition(tmp_path: Path) -> None:
+    catalog = AgentFolder(tmp_path)
+    catalog.create(_request())
+
+    [agent] = catalog.list_agents()
+
+    assert (agent.model, agent.instructions) == ("sonnet", "Draft emails.")

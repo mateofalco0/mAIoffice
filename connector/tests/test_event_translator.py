@@ -247,7 +247,7 @@ def test_measuring_the_context_says_nothing_by_itself() -> None:
     assert EventTranslator("chelo").translate(ContextMeasured(tokens=30000)) == []
 
 
-def test_the_usage_report_says_how_full_the_context_is() -> None:
+def test_chelo_reports_how_full_its_context_is_because_its_conversation_goes_on() -> None:
     translator = EventTranslator("chelo")
     translator.begin_turn()
     translator.translate(ContextMeasured(tokens=30000))
@@ -270,8 +270,8 @@ def test_the_usage_report_keeps_the_last_window_it_was_told_when_a_result_has_no
     assert usage.context_window == 200000
 
 
-def test_an_agent_that_starts_fresh_each_task_reports_an_empty_context() -> None:
-    translator = EventTranslator("lead", fresh_each_task=True)
+def test_an_agent_reports_an_empty_context_because_each_task_starts_from_nothing() -> None:
+    translator = EventTranslator("lead")
     translator.translate(ContextMeasured(tokens=30000))
 
     [usage] = translator.translate(

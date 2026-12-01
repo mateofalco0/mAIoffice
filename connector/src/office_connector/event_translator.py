@@ -2,6 +2,7 @@ from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status import AgentStatus
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.agent_usage_reported import AgentUsageReported
+from office_protocol.orchestrator import ORCHESTRATOR_NAME
 
 from office_connector.claude_events.assistant_text import AssistantText
 from office_connector.claude_events.claude_event import ClaudeEvent
@@ -25,9 +26,8 @@ def _failure_text(detail: str | None) -> str:
 class EventTranslator:
     """Follows one Claude session and says what each agent in it is doing."""
 
-    def __init__(self, agent_id: str, *, fresh_each_task: bool = False) -> None:
+    def __init__(self, agent_id: str) -> None:
         self._agent_id = agent_id
-        self._fresh_each_task = fresh_each_task
         self._context_tokens = 0
         self._context_window = 0
         self._statuses: dict[str, AgentStatus] = {}
@@ -97,8 +97,8 @@ class EventTranslator:
     def _usage(self, total_cost_usd: float | None) -> list[OutgoingMessage]:
         if total_cost_usd is None:
             return []
-        # An agent that starts fresh each task has nothing in its context once the task is done.
-        context = 0 if self._fresh_each_task else self._context_tokens
+        # Every agent but chelo starts its next task from nothing, so its context is left empty.
+        context = self._context_tokens if self._agent_id == ORCHESTRATOR_NAME else 0
         usage = AgentUsageReported(
             agent_id=self._agent_id,
             total_cost_usd=total_cost_usd,

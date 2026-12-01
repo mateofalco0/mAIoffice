@@ -229,14 +229,14 @@ def test_a_session_that_ends_without_ever_finishing_a_turn_is_discarded() -> Non
     assert factory.discarded == ["mailer"]
 
 
-def test_a_session_that_did_work_before_ending_is_kept() -> None:
+def test_chelos_session_that_did_work_before_ending_is_kept() -> None:
     script: list[ClaudeEvent] = [AssistantText("done"), TurnFinished(is_error=False)]
-    factory = FakeRunnerFactory({"mailer": script}, keep_open=False)
+    factory = FakeRunnerFactory({"chelo": script}, keep_open=False)
 
     async def scenario() -> None:
         pool = SessionPool(factory)
         try:
-            await pool.send("mailer", "go")
+            await pool.send("chelo", "go")
             await _take(pool, 3)
         finally:
             await pool.close()
@@ -338,7 +338,7 @@ async def _until_closed(runner: FakeClaudeRunner) -> None:
         await asyncio.sleep(0)
 
 
-def test_an_agent_that_starts_fresh_each_task_ends_its_session_once_the_task_is_done() -> None:
+def test_an_agent_ends_its_session_once_a_task_is_done() -> None:
     script: list[ClaudeEvent] = [
         AssistantText("done"),
         TurnFinished(is_error=False, total_cost_usd=0.1),
@@ -346,7 +346,7 @@ def test_an_agent_that_starts_fresh_each_task_ends_its_session_once_the_task_is_
     factory = FakeRunnerFactory({"lead": script})
 
     async def scenario() -> tuple[list[OutgoingMessage], bool]:
-        pool = SessionPool(factory, fresh_each_task=lambda agent: agent == "lead")
+        pool = SessionPool(factory)
         try:
             await pool.send("lead", "go")
             heard = await _take(pool, 3)
@@ -366,12 +366,12 @@ def test_an_agent_that_starts_fresh_each_task_ends_its_session_once_the_task_is_
     assert factory.discarded == ["lead"]
 
 
-def test_after_a_fresh_task_the_next_message_starts_a_new_conversation() -> None:
+def test_after_a_task_the_next_message_starts_a_new_conversation() -> None:
     script: list[ClaudeEvent] = [TurnFinished(is_error=False)]
     factory = FakeRunnerFactory({"lead": script})
 
     async def scenario() -> None:
-        pool = SessionPool(factory, fresh_each_task=lambda _: True)
+        pool = SessionPool(factory)
         try:
             await pool.send("lead", "one")
             await _until_closed(factory.runners[0])
@@ -384,14 +384,14 @@ def test_after_a_fresh_task_the_next_message_starts_a_new_conversation() -> None
     assert factory.started == ["lead", "lead"]
 
 
-def test_an_agent_that_does_not_start_fresh_keeps_its_session_after_a_task() -> None:
+def test_chelo_keeps_its_session_after_a_task_because_its_conversation_goes_on() -> None:
     script: list[ClaudeEvent] = [TurnFinished(is_error=False)]
-    factory = FakeRunnerFactory({"lead": script})
+    factory = FakeRunnerFactory({"chelo": script})
 
     async def scenario() -> bool:
         pool = SessionPool(factory)
         try:
-            await pool.send("lead", "go")
+            await pool.send("chelo", "go")
             await _take(pool, 1)
             await asyncio.sleep(0.05)
             return factory.runners[0].closed
@@ -402,11 +402,11 @@ def test_an_agent_that_does_not_start_fresh_keeps_its_session_after_a_task() -> 
     assert factory.discarded == []
 
 
-def test_a_task_that_failed_does_not_end_the_session_of_an_agent_that_starts_fresh() -> None:
+def test_a_task_that_failed_does_not_end_the_session() -> None:
     factory = FakeRunnerFactory({"lead": [TurnFinished(is_error=True)]})
 
     async def scenario() -> bool:
-        pool = SessionPool(factory, fresh_each_task=lambda _: True)
+        pool = SessionPool(factory)
         try:
             await pool.send("lead", "go")
             await _take(pool, 2)

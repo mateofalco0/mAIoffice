@@ -1,6 +1,7 @@
 import uuid
 from pathlib import Path
 
+from office_protocol.connector_app import CONNECTOR_APPS, ConnectorApp
 from office_protocol.orchestrator import ORCHESTRATOR_NAME
 
 from office_connector.agent_settings import DEFAULT_AGENT_SETTINGS
@@ -44,7 +45,7 @@ class ClaudeProcessFactory:
             self._approvals.mcp_config_for(agent_id),
             self._mode,
             session,
-            self._needs_connectors(agent_id),
+            self._apps_for(agent_id),
         )
 
     async def start(self, agent_id: str) -> ClaudeProcess:
@@ -53,10 +54,11 @@ class ClaudeProcessFactory:
     async def discard(self, agent_id: str) -> None:
         self._ledger.forget(agent_id)
 
-    def _needs_connectors(self, agent_id: str) -> bool:
+    def _apps_for(self, agent_id: str) -> tuple[ConnectorApp, ...]:
         if agent_id == ORCHESTRATOR_NAME:
             # Chelo hands work on, and the agents it hands it to can only use what it has.
-            return any(settings.connectors for settings in self._settings.everyone().values())
+            wanted = {app for each in self._settings.everyone().values() for app in each.connectors}
+            return tuple(app for app in CONNECTOR_APPS if app in wanted)
         return (self._settings.lookup(agent_id) or DEFAULT_AGENT_SETTINGS).connectors
 
     def _new_session(self, agent_id: str) -> SessionStart:
