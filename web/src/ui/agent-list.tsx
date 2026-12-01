@@ -18,14 +18,30 @@ function usageLabel(agent: AgentView): string | null {
   return `$${cost} estimated · ${String(turns)} ${turns === 1 ? "turn" : "turns"}`;
 }
 
-export function AgentList({ agents }: { agents: readonly AgentView[] }) {
+interface AgentListProps {
+  readonly agents: readonly AgentView[];
+  readonly selectedId: string;
+  readonly onSelect: (agentId: string) => void;
+}
+
+export function AgentList({ agents, selectedId, onSelect }: AgentListProps) {
   return (
-    <ul aria-label="Agents">
+    <ul aria-label="Agents" className="roster-list">
       {agents.map((agent) => {
         const usage = usageLabel(agent);
         return (
-          <li key={agent.id}>
-            <strong>{agent.id}</strong>
+          <li key={agent.id} className="agent" data-status={agent.status}>
+            <button
+              type="button"
+              className="agent-pick"
+              aria-pressed={agent.id === selectedId}
+              onClick={() => {
+                onSelect(agent.id);
+              }}
+            >
+              <span className="dot" aria-hidden="true" />
+              <strong>{agent.id}</strong>
+            </button>
             {agent.id === ORCHESTRATOR_ID && <em> orchestrator</em>} <span>{STATUS_LABELS[agent.status]}</span>
             {agent.description !== undefined && <div>{agent.description}</div>}
             {usage !== null && <small>{usage}</small>}

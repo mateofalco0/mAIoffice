@@ -1,0 +1,410 @@
+:root {
+  --ink: #161b26;
+  --panel: #1d2432;
+  --stage: #11151e;
+  --line: #33405a;
+  --text: #dfe6f1;
+  --muted: #8d9bb3;
+  --field: #141a26;
+  /* Amber means one thing here: somebody is waiting for you. */
+  --attention: #ffb347;
+  --working: #7ef0c9;
+  --idle: #5b6b86;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--working);
+  outline-offset: 2px;
+}
+
+.office {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.topbar p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.connection[data-state="open"] {
+  color: var(--working);
+}
+
+.connection[data-state="reconnecting"],
+.connection[data-state="rejected"] {
+  color: var(--attention);
+}
+
+.stage {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--stage);
+  min-height: 0;
+}
+
+.office-scene {
+  width: 100%;
+  max-height: 100%;
+  max-width: 1100px;
+  aspect-ratio: 352 / 192;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border: 4px solid #0a0d13;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.notice {
+  margin: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--attention);
+  color: var(--attention);
+}
+
+.permissions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.permissions li {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--attention);
+  background: rgb(255 179 71 / 0.1);
+}
+
+.permissions code {
+  color: var(--attention);
+  overflow-wrap: anywhere;
+}
+
+.permissions button {
+  margin-top: 6px;
+}
+
+.chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat > p {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.chat > p strong {
+  color: var(--text);
+}
+
+.messages {
+  flex: 1;
+  margin: 0;
+  padding: 12px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.messages li {
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+
+.messages li strong {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.messages li em {
+  color: var(--muted);
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.composer label {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  color: var(--muted);
+}
+
+.composer input {
+  flex: 1;
+  min-width: 0;
+}
+
+input,
+select,
+textarea {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--field);
+}
+
+button {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--stage);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.roster {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.roster-list {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.agent {
+  min-width: 150px;
+  max-width: 220px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--idle);
+  background: var(--panel);
+}
+
+.agent[data-status="working"] {
+  border-left-color: var(--working);
+}
+
+.agent[data-status="waiting_for_input"] {
+  border-left-color: var(--attention);
+}
+
+.agent-pick {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.agent-pick[aria-pressed="true"] strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  background: var(--idle);
+}
+
+.agent[data-status="working"] .dot {
+  background: var(--working);
+}
+
+.agent[data-status="waiting_for_input"] .dot {
+  background: var(--attention);
+}
+
+.agent small,
+.agent div {
+  display: block;
+  color: var(--muted);
+}
+
+.agent div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-agent {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.new-agent > button[aria-expanded="true"] {
+  border-color: var(--muted);
+}
+
+.agent-form {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  width: 340px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.agent-form label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.agent-form ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--attention);
+}
+
+@media (max-width: 900px) {
+  .office {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(320px, 1fr) auto;
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .side {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.login {
+  display: grid;
+  gap: 16px;
+  width: min(360px, 90vw);
+  margin: 12vh auto 0;
+}
+
+.login h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.login form {
+  display: grid;
+  gap: 12px;
+}
+
+.login label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.login [role="alert"],
+.account [role="alert"] {
+  margin: 0;
+  color: var(--attention);
+}
+
+.login .link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.checking {
+  margin: 12vh auto 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.token {
+  flex-basis: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+
+.token p {
+  margin: 0 0 4px;
+}
+
+.token code {
+  color: var(--working);
+  overflow-wrap: anywhere;
+}

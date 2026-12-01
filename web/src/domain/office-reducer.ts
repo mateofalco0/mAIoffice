@@ -1,7 +1,14 @@
 import type { AgentView } from "./agent-view";
+import type { PermissionOutcome } from "../protocol/messages";
 import type { ChatEntry } from "./chat-entry";
 import type { OfficeState } from "./office-state";
 import type { ServerMessage } from "./server-message";
+
+const OUTCOME_TEXT: Record<PermissionOutcome, string> = {
+  allowed: "was allowed.",
+  denied: "was denied.",
+  timed_out: "ran out of time and was denied.",
+};
 
 type AgentChange = Partial<Omit<AgentView, "id">>;
 
@@ -54,6 +61,37 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
         agentId: message.name,
         text: `Agent ${message.name} could not be created: ${message.reason}`,
       });
+    case "connector_status_changed":
+      return { ...state, connectorOnline: message.online };
+    case "permission_requested":
+      if (state.permissions.some((prompt) => prompt.requestId === message.request_id)) return state;
+      return {
+        ...state,
+        permissions: [
+          ...state.permissions,
+          {
+            requestId: message.request_id,
+            agentId: message.agent_id,
+            toolName: message.tool_name,
+            summary: message.summary,
+          },
+        ],
+      };
+    case "permission_resolved": {
+      const resolved = state.permissions.find((prompt) => prompt.requestId === message.request_id);
+      if (resolved === undefined) return state;
+      return withEntry(
+        {
+          ...state,
+          permissions: state.permissions.filter((prompt) => prompt !== resolved),
+        },
+        {
+          author: "system",
+          agentId: resolved.agentId,
+          text: `Permission for ${resolved.toolName} by ${resolved.agentId} ${OUTCOME_TEXT[message.outcome]}`,
+        },
+      );
+    }
     case "agent_usage_reported":
       return {
         ...state,

@@ -9,6 +9,8 @@ describe("the office", () => {
     expect(initialOfficeState()).toEqual({
       agents: [{ id: "chelo", status: "idle" }],
       chat: [],
+      permissions: [],
+      connectorOnline: null,
     });
   });
 
@@ -158,6 +160,72 @@ describe("the office", () => {
       });
 
       expect(state.agents[1]).toEqual({ id: "builder", status: "idle", totalCostUsd: 0.5, turns: 1 });
+    });
+  });
+
+  describe("permission requests", () => {
+    const asked = {
+      type: "permission_requested",
+      request_id: "r-1",
+      agent_id: "mailer",
+      tool_name: "Write",
+      summary: "/work/note.txt",
+    } as const;
+
+    it("keeps a request until it is resolved", () => {
+      const state = applyServerMessage(initialOfficeState(), asked);
+
+      expect(state.permissions).toEqual([
+        { requestId: "r-1", agentId: "mailer", toolName: "Write", summary: "/work/note.txt" },
+      ]);
+    });
+
+    it("does not list the same request twice", () => {
+      const once = applyServerMessage(initialOfficeState(), asked);
+
+      expect(applyServerMessage(once, asked).permissions).toHaveLength(1);
+    });
+
+    it.each([
+      ["allowed", "Permission for Write by mailer was allowed."],
+      ["denied", "Permission for Write by mailer was denied."],
+      ["timed_out", "Permission for Write by mailer ran out of time and was denied."],
+    ] as const)("removes a request that was %s and says so in the chat", (outcome, text) => {
+      const pending = applyServerMessage(initialOfficeState(), asked);
+
+      const state = applyServerMessage(pending, {
+        type: "permission_resolved",
+        request_id: "r-1",
+        outcome,
+      });
+
+      expect(state.permissions).toEqual([]);
+      expect(state.chat).toEqual([{ author: "system", agentId: "mailer", text }]);
+    });
+
+    it("ignores the resolution of a request it never saw", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "permission_resolved",
+        request_id: "unknown",
+        outcome: "allowed",
+      });
+
+      expect(state).toEqual(initialOfficeState());
+    });
+  });
+
+  describe("the connector", () => {
+    it("is not known to be there or away until the server says so", () => {
+      expect(initialOfficeState().connectorOnline).toBeNull();
+    });
+
+    it.each([true, false])("is remembered as online=%s", (online) => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "connector_status_changed",
+        online,
+      });
+
+      expect(state.connectorOnline).toBe(online);
     });
   });
 });

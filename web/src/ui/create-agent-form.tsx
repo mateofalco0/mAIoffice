@@ -29,7 +29,7 @@ export function CreateAgentForm({ canCreate, onCreate }: CreateAgentFormProps) {
   }
 
   return (
-    <form aria-label="Create agent" onSubmit={submit}>
+    <form aria-label="Create agent" className="agent-form" onSubmit={submit}>
       <label>
         Name
         <input value={draft.name} onChange={(event) => { change({ name: event.target.value }); }} />

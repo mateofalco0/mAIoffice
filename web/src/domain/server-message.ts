@@ -5,6 +5,9 @@ import type {
   AgentsListed,
   AgentStatusChanged,
   AgentUsageReported,
+  ConnectorStatusChanged,
+  PermissionRequested,
+  PermissionResolved,
 } from "../protocol/messages";
 
 export type ServerMessage =
@@ -13,4 +16,7 @@ export type ServerMessage =
   | AgentsListed
   | AgentCreated
   | AgentCreationFailed
-  | AgentUsageReported;
+  | AgentUsageReported
+  | PermissionRequested
+  | PermissionResolved
+  | ConnectorStatusChanged;

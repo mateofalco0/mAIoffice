@@ -11,7 +11,7 @@ function type(text: string): void {
 describe("ChatPanel", () => {
   it("sends the trimmed message and clears the box", () => {
     const onSend = vi.fn();
-    render(<ChatPanel entries={[]} canSend onSend={onSend} />);
+    render(<ChatPanel recipient="chelo" entries={[]} canSend onSend={onSend} />);
 
     type("  build the login  ");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -22,7 +22,7 @@ describe("ChatPanel", () => {
 
   it("does not send a blank message", () => {
     const onSend = vi.fn();
-    render(<ChatPanel entries={[]} canSend onSend={onSend} />);
+    render(<ChatPanel recipient="chelo" entries={[]} canSend onSend={onSend} />);
 
     type("   ");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -31,7 +31,7 @@ describe("ChatPanel", () => {
   });
 
   it("cannot send while there is no connection", () => {
-    render(<ChatPanel entries={[]} canSend={false} onSend={vi.fn()} />);
+    render(<ChatPanel recipient="chelo" entries={[]} canSend={false} onSend={vi.fn()} />);
 
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
   });
@@ -39,6 +39,7 @@ describe("ChatPanel", () => {
   it("shows who said what", () => {
     render(
       <ChatPanel
+        recipient="chelo"
         entries={[
           { author: "user", agentId: "chelo", text: "hello" },
           { author: "agent", agentId: "chelo", text: "hi, I am chelo" },
@@ -56,6 +57,7 @@ describe("ChatPanel", () => {
   it("shows notices from the office without an author", () => {
     render(
       <ChatPanel
+        recipient="chelo"
         entries={[{ author: "system", agentId: "mailer", text: "Agent mailer was created." }]}
         canSend
         onSend={vi.fn()}
@@ -64,5 +66,12 @@ describe("ChatPanel", () => {
 
     expect(screen.getByText("Agent mailer was created.")).toBeTruthy();
     expect(screen.queryByText("mailer:")).toBeNull();
+  });
+
+  it("says who the message will go to", () => {
+    render(<ChatPanel recipient="mailer" entries={[]} canSend onSend={vi.fn()} />);
+
+    expect(screen.getByText("mailer", { selector: "strong" })).toBeTruthy();
+    expect(screen.getByText(/Talking to/)).toBeTruthy();
   });
 });

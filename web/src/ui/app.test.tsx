@@ -1,16 +1,18 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket } from "../test-support/fake-socket";
 import { App } from "./app";
 
 afterEach(cleanup);
 
-function mount(pairingCode: string | null = "abc"): { sockets: FakeSocket[] } {
+function mount(): { sockets: FakeSocket[]; onUnauthorized: ReturnType<typeof vi.fn> } {
   const sockets: FakeSocket[] = [];
+  const onUnauthorized = vi.fn();
   render(
     <App
       serverUrl="ws://server"
-      pairingCode={pairingCode}
+      onUnauthorized={onUnauthorized}
+      account={<p>ana@example.com</p>}
       socketFactory={(url) => {
         const socket = new FakeSocket(url);
         sockets.push(socket);
@@ -18,7 +20,11 @@ function mount(pairingCode: string | null = "abc"): { sockets: FakeSocket[] } {
       }}
     />,
   );
-  return { sockets };
+  return { sockets, onUnauthorized };
+}
+
+function openNewAgentForm(): void {
+  fireEvent.click(screen.getByRole("button", { name: "New agent" }));
 }
 
 function lastSocket(sockets: FakeSocket[]): FakeSocket {
@@ -31,21 +37,20 @@ describe("App", () => {
   it("shows chelo from the start, before anything is connected", () => {
     mount();
 
-    expect(screen.getByText("chelo")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "chelo" })).toBeTruthy();
     expect(screen.getByText("Connecting…")).toBeTruthy();
   });
 
-  it("connects to the server with the pairing code", () => {
-    const { sockets } = mount("my code");
+  it("connects to the server's page endpoint, which knows who it is by its cookie", () => {
+    const { sockets } = mount();
 
-    expect(lastSocket(sockets).url).toBe("ws://server/ws/browser/my%20code");
+    expect(lastSocket(sockets).url).toBe("ws://server/ws/browser");
   });
 
-  it("tells the user when there is no pairing code and does not connect", () => {
-    const { sockets } = mount(null);
+  it("shows the account menu it was given", () => {
+    mount();
 
-    expect(screen.getByText(/pairing code/i)).toBeTruthy();
-    expect(sockets).toEqual([]);
+    expect(screen.getByText("ana@example.com")).toBeTruthy();
   });
 
   it("shows the connection state", () => {
@@ -55,8 +60,10 @@ describe("App", () => {
     act(() => { socket.open(); });
     expect(screen.getByText("Connected")).toBeTruthy();
 
-    act(() => { socket.close(); });
-    expect(screen.getByText("Disconnected")).toBeTruthy();
+    act(() => {
+      socket.drop();
+    });
+    expect(screen.getByText("Reconnecting…")).toBeTruthy();
   });
 
   it("shows the status that the connector reports", () => {
@@ -150,6 +157,7 @@ describe("App", () => {
       socket.open();
     });
 
+    openNewAgentForm();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "mailer" } });
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Writes email" } });
     fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Draft emails." } });
@@ -199,6 +207,215 @@ describe("App", () => {
   it("does not let the user create agents before it is connected", () => {
     mount();
 
+    openNewAgentForm();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Create agent" }).disabled).toBe(true);
+  });
+
+  it("asks the user for a permission and sends the answer", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({
+          type: "permission_requested",
+          request_id: "r-1",
+          agent_id: "mailer",
+          tool_name: "Write",
+          summary: "/work/note.txt",
+        }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+
+    expect(JSON.parse(socket.sent.at(-1) ?? "")).toEqual({
+      type: "permission_answered",
+      request_id: "r-1",
+      allowed: true,
+    });
+  });
+
+  it("takes the request away once the connector says it is resolved", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({
+          type: "permission_requested",
+          request_id: "r-1",
+          agent_id: "mailer",
+          tool_name: "Write",
+          summary: "/work/note.txt",
+        }),
+      );
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({ type: "permission_resolved", request_id: "r-1", outcome: "allowed" }),
+      );
+    });
+
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    expect(screen.getByText("Permission for Write by mailer was allowed.")).toBeTruthy();
+  });
+
+  it("warns the user while the connector is offline and holds back what needs it", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+
+    act(() => {
+      socket.receive(JSON.stringify({ type: "connector_status_changed", online: false }));
+    });
+
+    expect(screen.getByText(/connector is offline/i)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+    openNewAgentForm();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Create agent" }).disabled).toBe(true);
+  });
+
+  it("goes back to normal when the connector returns", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(JSON.stringify({ type: "connector_status_changed", online: false }));
+    });
+
+    act(() => {
+      socket.receive(JSON.stringify({ type: "connector_status_changed", online: true }));
+    });
+
+    expect(screen.queryByText(/connector is offline/i)).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(false);
+  });
+
+  it("tells the page when the server says the session is over, and says so", () => {
+    const { sockets, onUnauthorized } = mount();
+
+    act(() => {
+      lastSocket(sockets).drop(4401);
+    });
+
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+    expect(screen.getByText(/sign in again/i)).toBeTruthy();
+  });
+
+  it("does not tell the page about a session that is fine", () => {
+    const { sockets, onUnauthorized } = mount();
+
+    act(() => {
+      lastSocket(sockets).open();
+    });
+
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it("asks for the agent list again after it reconnects", () => {
+    vi.useFakeTimers();
+    try {
+      const { sockets } = mount();
+      act(() => {
+        lastSocket(sockets).open();
+        lastSocket(sockets).drop();
+      });
+
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      const again = lastSocket(sockets);
+      act(() => {
+        again.open();
+      });
+
+      expect(sockets).toHaveLength(2);
+      expect(JSON.parse(again.sent[0] ?? "")).toEqual({ type: "agents_list_requested" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends the message to the agent the user picked, not always to chelo", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Writes email" }] }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "mailer" }));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "draft a note" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(JSON.parse(socket.sent.at(-1) ?? "")).toEqual({
+      type: "chat_message_sent",
+      agent_id: "mailer",
+      text: "draft a note",
+    });
+    expect(screen.getByText("You → mailer:")).toBeTruthy();
+  });
+
+  it("talks to chelo until the user picks someone else", () => {
+    mount();
+
+    expect(screen.getByRole("button", { name: "chelo" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the new agent form out of the way until it is asked for", () => {
+    mount();
+
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    openNewAgentForm();
+    expect(screen.getByLabelText("Name")).toBeTruthy();
+  });
+
+  it("folds the form away again once the agent has been requested", () => {
+    const { sockets } = mount();
+    act(() => {
+      lastSocket(sockets).open();
+    });
+    openNewAgentForm();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "mailer" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Writes email" } });
+    fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Draft emails." } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
+
+    expect(screen.queryByLabelText("Name")).toBeNull();
+  });
+
+  it("keeps the form open when what was typed has problems", () => {
+    const { sockets } = mount();
+    act(() => {
+      lastSocket(sockets).open();
+    });
+    openNewAgentForm();
+
+    fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
+
+    expect(screen.getByLabelText("Name")).toBeTruthy();
+  });
+
+  it("can fold the form away by hand", () => {
+    mount();
+    openNewAgentForm();
+
+    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
+
+    expect(screen.queryByLabelText("Name")).toBeNull();
   });
 });

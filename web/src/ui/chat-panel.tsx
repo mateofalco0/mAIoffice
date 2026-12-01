@@ -2,12 +2,13 @@ import { useState, type SyntheticEvent } from "react";
 import type { ChatEntry } from "../domain/chat-entry";
 
 interface ChatPanelProps {
+  readonly recipient: string;
   readonly entries: readonly ChatEntry[];
   readonly canSend: boolean;
   readonly onSend: (text: string) => void;
 }
 
-export function ChatPanel({ entries, canSend, onSend }: ChatPanelProps) {
+export function ChatPanel({ recipient, entries, canSend, onSend }: ChatPanelProps) {
   const [draft, setDraft] = useState("");
 
   function submit(event: SyntheticEvent): void {
@@ -19,8 +20,11 @@ export function ChatPanel({ entries, canSend, onSend }: ChatPanelProps) {
   }
 
   return (
-    <section>
-      <ol aria-label="Messages">
+    <section className="chat">
+      <p>
+        Talking to <strong>{recipient}</strong>
+      </p>
+      <ol aria-label="Messages" className="messages">
         {entries.map((entry, index) => (
           <li key={index}>
             {entry.author === "system" ? (
@@ -34,7 +38,7 @@ export function ChatPanel({ entries, canSend, onSend }: ChatPanelProps) {
           </li>
         ))}
       </ol>
-      <form aria-label="Chat" onSubmit={submit}>
+      <form aria-label="Chat" className="composer" onSubmit={submit}>
         <label>
           Message
           <input value={draft} onChange={(event) => { setDraft(event.target.value); }} />

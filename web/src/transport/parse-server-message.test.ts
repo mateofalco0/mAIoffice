@@ -45,6 +45,30 @@ describe("parseServerMessage", () => {
     expect(parse(message)).toEqual(message);
   });
 
+  it("reads a permission request", () => {
+    const message = {
+      type: "permission_requested",
+      request_id: "r-1",
+      agent_id: "mailer",
+      tool_name: "Bash",
+      summary: "ls",
+    };
+
+    expect(parse(message)).toEqual(message);
+  });
+
+  it("reads how a permission request ended", () => {
+    const message = { type: "permission_resolved", request_id: "r-1", outcome: "timed_out" };
+
+    expect(parse(message)).toEqual(message);
+  });
+
+  it.each([true, false])("reads a connector that is online=%s", (online) => {
+    const message = { type: "connector_status_changed", online };
+
+    expect(parse(message)).toEqual(message);
+  });
+
   it.each([
     ["text that is not JSON", "not json"],
     ["JSON that is not an object", "42"],
@@ -84,6 +108,32 @@ describe("parseServerMessage", () => {
     [
       "a usage report with half a turn",
       JSON.stringify({ type: "agent_usage_reported", agent_id: "chelo", total_cost_usd: 0.1, turns: 1.5 }),
+    ],
+    [
+      "a permission request without a summary",
+      JSON.stringify({ type: "permission_requested", request_id: "r", agent_id: "a", tool_name: "Bash" }),
+    ],
+    [
+      "a permission request with a blank tool",
+      JSON.stringify({
+        type: "permission_requested",
+        request_id: "r",
+        agent_id: "a",
+        tool_name: " ",
+        summary: "ls",
+      }),
+    ],
+    [
+      "a resolution with an outcome it does not know",
+      JSON.stringify({ type: "permission_resolved", request_id: "r-1", outcome: "maybe" }),
+    ],
+    [
+      "a resolution without a request",
+      JSON.stringify({ type: "permission_resolved", outcome: "allowed" }),
+    ],
+    [
+      "a connector status that is not a boolean",
+      JSON.stringify({ type: "connector_status_changed", online: "yes" }),
     ],
     ["a reply without text", JSON.stringify({ type: "agent_replied", agent_id: "chelo" })],
     [
