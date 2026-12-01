@@ -413,30 +413,104 @@ describe("App", () => {
     expect(screen.getByText("Started a fresh conversation with chelo.")).toBeTruthy();
   });
 
-  it("creates every agent of a sector from one form", () => {
+  it("goes to the agent the user starts a fresh conversation with", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({ type: "agents_listed", agents: [{ name: "backend", description: "API", sector: 0 }] }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "New conversation with backend" }));
+
+    expect(screen.getByRole("button", { name: "backend" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "chelo" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("names the rooms with what the connector reports", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(JSON.stringify({ type: "sectors_listed", names: ["Dev", "Mail", "Docs", "Sales"] }));
+    });
+
+    openNewAgentForm();
+
+    expect(screen.getByRole("option", { name: "Sales (0 of 4)" })).toBeTruthy();
+  });
+
+  it("creates the agent in the sector the user picked and counts its desk", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    openNewAgentForm();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "mailer" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Writes email" } });
+    fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Draft emails." } });
+    fireEvent.change(screen.getByLabelText("Sector"), { target: { value: "2" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
+
+    expect(JSON.parse(socket.sent.at(-1) ?? "")).toMatchObject({ name: "mailer", sector: 2 });
+  });
+
+  it("shows how many desks each sector has taken", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Mail", sector: 1 }] }),
+      );
+    });
+
+    openNewAgentForm();
+
+    expect(screen.getByRole("option", { name: "Inbox (1 of 4)" })).toBeTruthy();
+  });
+
+  it("keeps the sectors window out of the way until it is asked for", () => {
+    mount();
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("renames a sector from its own window", () => {
     const { sockets } = mount();
     const socket = lastSocket(sockets);
     act(() => {
       socket.open();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "New sector" }));
-    fireEvent.change(screen.getByLabelText("Sector name"), { target: { value: "shop" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create sector" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sectors" }));
+    fireEvent.change(screen.getByLabelText("Name of sector 2"), { target: { value: "Marketing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name of sector 2" }));
 
-    const created = socket.sent.map((raw) => JSON.parse(raw) as { type: string; name?: string });
-    expect(created.filter((message) => message.type === "agent_create_requested").map((m) => m.name)).toEqual([
-      "shop-lead",
-      "shop-builder",
-      "shop-reviewer",
-    ]);
-    expect(screen.queryByLabelText("Sector name")).toBeNull();
+    expect(JSON.parse(socket.sent.at(-1) ?? "")).toEqual({
+      type: "sector_rename_requested",
+      slot: 1,
+      name: "Marketing",
+    });
   });
 
-  it("keeps the sector form out of the way until it is asked for", () => {
+  it("closes the sectors window with its own button", () => {
     mount();
+    fireEvent.click(screen.getByRole("button", { name: "Sectors" }));
 
-    expect(screen.queryByLabelText("Sector name")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("talks to chelo until the user picks someone else", () => {
@@ -484,8 +558,19 @@ describe("App", () => {
     mount();
     openNewAgentForm();
 
-    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
+    expect(screen.queryByLabelText("Name")).toBeNull();
+  });
+
+  it("shows only one window at a time", () => {
+    mount();
+    openNewAgentForm();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sectors" }));
+
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(screen.queryByLabelText("Name")).toBeNull();
   });
 });

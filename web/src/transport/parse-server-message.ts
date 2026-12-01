@@ -20,8 +20,35 @@ function isOutcome(value: unknown): value is PermissionOutcome {
   return typeof value === "string" && KNOWN_OUTCOMES.includes(value);
 }
 
-function isAgentSummary(value: unknown): value is AgentSummary {
-  return isRecord(value) && isText(value.name) && isText(value.description);
+const SECTOR_COUNT = 4;
+
+function isSector(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < SECTOR_COUNT;
+}
+
+// What the connector says about an agent, before the page fills in what it left out.
+interface ListedAgent {
+  readonly name: string;
+  readonly description: string;
+  readonly sector?: number;
+}
+
+function isAgentSummary(value: unknown): value is ListedAgent {
+  return (
+    isRecord(value) &&
+    isText(value.name) &&
+    isText(value.description) &&
+    (value.sector === undefined || isSector(value.sector))
+  );
+}
+
+// An agent the connector never placed in a room works in the first one.
+function toSummary({ name, description, sector }: ListedAgent): AgentSummary {
+  return { name, description, sector: sector ?? 0 };
+}
+
+function isSectorNames(value: readonly unknown[]): value is [string, string, string, string] {
+  return value.length === SECTOR_COUNT && value.every(isText);
 }
 
 function isNonNegativeNumber(value: unknown): value is number {
@@ -50,13 +77,16 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     return { type, agent_id: agentId, text };
   }
   if (type === "agents_listed" && Array.isArray(agents) && agents.every(isAgentSummary)) {
-    return { type, agents: agents.map(({ name, description }) => ({ name, description })) };
+    return { type, agents: agents.map(toSummary) };
   }
   if (type === "agent_created" && isAgentSummary(agent)) {
-    return { type, agent: { name: agent.name, description: agent.description } };
+    return { type, agent: toSummary(agent) };
   }
   if (type === "agent_creation_failed" && isText(name) && isText(reason)) {
     return { type, name, reason };
+  }
+  if (type === "sectors_listed" && Array.isArray(parsed.names) && isSectorNames(parsed.names)) {
+    return { type, names: parsed.names };
   }
   if (type === "conversation_reset" && isText(agentId)) {
     return { type, agent_id: agentId };
@@ -86,9 +116,18 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     type === "agent_usage_reported" &&
     isText(agentId) &&
     isNonNegativeNumber(parsed.total_cost_usd) &&
-    isCount(parsed.turns)
+    isCount(parsed.turns) &&
+    (parsed.context_tokens === undefined || isCount(parsed.context_tokens)) &&
+    (parsed.context_window === undefined || isCount(parsed.context_window))
   ) {
-    return { type, agent_id: agentId, total_cost_usd: parsed.total_cost_usd, turns: parsed.turns };
+    return {
+      type,
+      agent_id: agentId,
+      total_cost_usd: parsed.total_cost_usd,
+      turns: parsed.turns,
+      context_tokens: parsed.context_tokens ?? 0,
+      context_window: parsed.context_window ?? 0,
+    };
   }
   return null;
 }

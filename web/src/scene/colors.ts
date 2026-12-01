@@ -2,6 +2,10 @@
 export const COLORS = {
   floor: "#5f8a87",
   floorAlt: "#5a8481",
+  // Each room has its own floor, so the four corners can be told apart at a glance.
+  roomFloors: ["#587f9a", "#6a8a73", "#8a8467", "#8a7f8c"],
+  roomFloorsAlt: ["#537893", "#65846e", "#847e61", "#847986"],
+  partition: "#3d4a55",
   wall: "#e6d9bd",
   wallShadow: "#c9b894",
   window: "#a9dcf2",

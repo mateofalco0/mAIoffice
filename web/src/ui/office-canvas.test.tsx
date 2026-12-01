@@ -32,21 +32,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const SECTORS = ["Development", "Inbox", "Documents", "General"];
+// The signs on the four rooms are written too, so what is on the desks is what is left.
+function onDesks(): string[] {
+  return context.texts.filter((text) => !SECTORS.includes(text));
+}
+
 const CHELO = { id: "chelo", status: "idle" } as const;
 const MAILER = { id: "mailer", status: "working" } as const;
 
 describe("OfficeCanvas", () => {
   it("is a picture of the office with a text description for screen readers", () => {
-    render(<OfficeCanvas agents={[CHELO]} reducedMotion={false} />);
+    render(<OfficeCanvas agents={[CHELO]} sectorNames={SECTORS} reducedMotion={false} />);
 
     const canvas = screen.getByRole("img", { name: /office/i });
 
-    expect(canvas.getAttribute("width")).toBe("352");
-    expect(canvas.getAttribute("height")).toBe("192");
+    expect(canvas.getAttribute("width")).toBe("480");
+    expect(canvas.getAttribute("height")).toBe("320");
   });
 
   it("paints the room as soon as the browser is ready for a frame", () => {
-    render(<OfficeCanvas agents={[]} reducedMotion={false} />);
+    render(<OfficeCanvas agents={[]} sectorNames={SECTORS} reducedMotion={false} />);
 
     runFrame(16);
 
@@ -54,7 +60,7 @@ describe("OfficeCanvas", () => {
   });
 
   it("keeps painting, one frame after another", () => {
-    render(<OfficeCanvas agents={[]} reducedMotion={false} />);
+    render(<OfficeCanvas agents={[]} sectorNames={SECTORS} reducedMotion={false} />);
 
     runFrame(16);
 
@@ -62,35 +68,61 @@ describe("OfficeCanvas", () => {
   });
 
   it("puts each agent in the room with its name on the desk", () => {
-    render(<OfficeCanvas agents={[CHELO, MAILER]} reducedMotion={false} />);
+    render(<OfficeCanvas agents={[CHELO, MAILER]} sectorNames={SECTORS} reducedMotion={false} />);
 
     runFrame(16);
 
-    expect(context.texts).toEqual(["chelo", "mailer"]);
+    expect(onDesks()).toEqual(["chelo", "mailer"]);
+  });
+
+  it("writes the name of each sector on its room", () => {
+    render(<OfficeCanvas agents={[CHELO]} sectorNames={["Dev", "Mail", "Docs", "General"]} reducedMotion={false} />);
+
+    runFrame(0);
+
+    expect(context.texts).toEqual(expect.arrayContaining(["Dev", "Mail", "Docs", "General"]));
+  });
+
+  it("changes a sign when the sector is renamed", () => {
+    const { rerender } = render(<OfficeCanvas agents={[CHELO]} sectorNames={SECTORS} reducedMotion={false} />);
+    runFrame(0);
+
+    rerender(<OfficeCanvas agents={[CHELO]} sectorNames={["Dev", "Mail", "Docs", "Sales"]} reducedMotion={false} />);
+    runFrame(16);
+
+    expect(context.texts).toContain("Sales");
+  });
+
+  it("seats an agent in the room it works in", () => {
+    render(<OfficeCanvas agents={[CHELO, { ...MAILER, sector: 3 }]} sectorNames={SECTORS} reducedMotion />);
+
+    runFrame(0);
+
+    expect(context.texts).toContain("mailer");
   });
 
   it("lets in an agent that arrives later", () => {
-    const { rerender } = render(<OfficeCanvas agents={[CHELO]} reducedMotion={false} />);
+    const { rerender } = render(<OfficeCanvas agents={[CHELO]} sectorNames={SECTORS} reducedMotion={false} />);
     runFrame(16);
 
-    rerender(<OfficeCanvas agents={[CHELO, MAILER]} reducedMotion={false} />);
+    rerender(<OfficeCanvas agents={[CHELO, MAILER]} sectorNames={SECTORS} reducedMotion={false} />);
     context.texts.length = 0;
     runFrame(32);
 
-    expect(context.texts).toEqual(["chelo", "mailer"]);
+    expect(onDesks()).toEqual(["chelo", "mailer"]);
   });
 
   it("seats everyone at once for people who asked for less motion", () => {
-    render(<OfficeCanvas agents={[CHELO, MAILER]} reducedMotion />);
+    render(<OfficeCanvas agents={[CHELO, MAILER]} sectorNames={SECTORS} reducedMotion />);
 
     runFrame(16);
     runFrame(5000);
 
-    expect(context.texts).toEqual(["chelo", "mailer", "chelo", "mailer"]);
+    expect(onDesks()).toEqual(["chelo", "mailer", "chelo", "mailer"]);
   });
 
   it("stops painting when the page goes away", () => {
-    const { unmount } = render(<OfficeCanvas agents={[]} reducedMotion={false} />);
+    const { unmount } = render(<OfficeCanvas agents={[]} sectorNames={SECTORS} reducedMotion={false} />);
 
     unmount();
 
@@ -100,7 +132,7 @@ describe("OfficeCanvas", () => {
   it("does not try to paint where the browser has no canvas", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 
-    render(<OfficeCanvas agents={[CHELO]} reducedMotion={false} />);
+    render(<OfficeCanvas agents={[CHELO]} sectorNames={SECTORS} reducedMotion={false} />);
 
     expect(pending).toHaveLength(0);
   });

@@ -9,6 +9,9 @@ function draft(changes: Partial<AgentDraft> = {}): AgentDraft {
     toolPreset: "read-only",
     maxTurns: "",
     instructions: "Review the diff and list problems.",
+    sector: 0,
+    connectors: false,
+    freshEachTask: false,
     ...changes,
   };
 }
@@ -51,6 +54,26 @@ describe("validateAgentDraft", () => {
   });
 });
 
+describe("the sector, connected apps and fresh starts", () => {
+  it.each([-1, 4, 1.5])("rejects the sector %j", (sector) => {
+    expect(validateAgentDraft(draft({ sector }))).toEqual(["Pick one of the four sectors."]);
+  });
+
+  it.each([0, 3])("accepts the sector %j", (sector) => {
+    expect(validateAgentDraft(draft({ sector }))).toEqual([]);
+  });
+
+  it("asks for them in the request", () => {
+    const request = toCreateRequest(draft({ sector: 2, connectors: true, freshEachTask: true }));
+
+    expect(request).toMatchObject({ sector: 2, connectors: true, fresh_each_task: true });
+  });
+
+  it("takes none of them unless asked", () => {
+    expect(toCreateRequest(draft())).toMatchObject({ sector: 0, connectors: false, fresh_each_task: false });
+  });
+});
+
 describe("toCreateRequest", () => {
   it("builds the message the connector expects", () => {
     expect(toCreateRequest(draft({ maxTurns: "5" }))).toEqual({
@@ -61,6 +84,9 @@ describe("toCreateRequest", () => {
       model: "haiku",
       instructions: "Review the diff and list problems.",
       max_turns: 5,
+      sector: 0,
+      connectors: false,
+      fresh_each_task: false,
     });
   });
 

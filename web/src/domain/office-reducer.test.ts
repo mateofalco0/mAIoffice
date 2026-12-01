@@ -11,6 +11,7 @@ describe("the office", () => {
       chat: [],
       permissions: [],
       connectorOnline: null,
+      sectors: ["Development", "Inbox", "Documents", "General"],
     });
   });
 
@@ -90,7 +91,7 @@ describe("the office", () => {
   });
 
   describe("agents the connector reports", () => {
-    const mailer = { name: "mailer", description: "Writes email" };
+    const mailer = { name: "mailer", description: "Writes email", sector: 0 };
 
     it("adds the listed agents as idle, with their description", () => {
       const state = applyServerMessage(initialOfficeState(), {
@@ -100,7 +101,7 @@ describe("the office", () => {
 
       expect(state.agents).toEqual([
         { id: "chelo", status: "idle" },
-        { id: "mailer", status: "idle", description: "Writes email" },
+        { id: "mailer", status: "idle", description: "Writes email", sector: 0 },
       ]);
     });
 
@@ -113,7 +114,7 @@ describe("the office", () => {
 
       const state = applyServerMessage(working, { type: "agents_listed", agents: [mailer] });
 
-      expect(state.agents[1]).toEqual({ id: "mailer", status: "working", description: "Writes email" });
+      expect(state.agents[1]).toEqual({ id: "mailer", status: "working", description: "Writes email", sector: 0 });
     });
 
     it("adds a created agent and says so in the chat", () => {
@@ -154,18 +155,73 @@ describe("the office", () => {
       expect(state.permissions).toHaveLength(1);
     });
 
+    it("remembers the names of the four sectors", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "sectors_listed",
+        names: ["Dev", "Mail", "Docs", "General"],
+      });
+
+      expect(state.sectors).toEqual(["Dev", "Mail", "Docs", "General"]);
+    });
+
+    it("places a listed agent in its sector", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agents_listed",
+        agents: [{ name: "mailer", description: "Writes email", sector: 3 }],
+      });
+
+      expect(state.agents[1]).toMatchObject({ id: "mailer", sector: 3 });
+    });
+
+    it("places a created agent in the sector it was made for", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agent_created",
+        agent: { name: "mailer", description: "Writes email", sector: 2 },
+      });
+
+      expect(state.agents[1]).toMatchObject({ id: "mailer", sector: 2 });
+    });
+
+    it("keeps how full an agent's context is, and how big its window is", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agent_usage_reported",
+        agent_id: "chelo",
+        total_cost_usd: 0.1,
+        turns: 1,
+        context_tokens: 32000,
+        context_window: 1000000,
+      });
+
+      expect(state.agents[0]).toMatchObject({ contextTokens: 32000, contextWindow: 1000000 });
+    });
+
+    it("empties the context gauge when a fresh conversation starts", () => {
+      const full = applyServerMessage(initialOfficeState(), {
+        type: "agent_usage_reported",
+        agent_id: "chelo",
+        total_cost_usd: 0.1,
+        turns: 1,
+        context_tokens: 32000,
+        context_window: 1000000,
+      });
+
+      const state = applyServerMessage(full, { type: "conversation_reset", agent_id: "chelo" });
+
+      expect(state.agents[0]).toEqual({ id: "chelo", status: "idle" });
+    });
+
     it("starts a fresh conversation: idle, no spend yet, nothing pending, and says so", () => {
       const working = applyServerMessage(
         applyServerMessage(
           applyServerMessage(initialOfficeState(), { type: "agent_created", agent: mailer }),
-          { type: "agent_usage_reported", agent_id: "mailer", total_cost_usd: 0.4, turns: 3 },
+          { type: "agent_usage_reported", agent_id: "mailer", total_cost_usd: 0.4, turns: 3, context_tokens: 0, context_window: 0 },
         ),
         { type: "permission_requested", request_id: "r-1", agent_id: "mailer", tool_name: "Bash", summary: "ls" },
       );
 
       const state = applyServerMessage(working, { type: "conversation_reset", agent_id: "mailer" });
 
-      expect(state.agents[1]).toEqual({ id: "mailer", status: "idle", description: "Writes email" });
+      expect(state.agents[1]).toEqual({ id: "mailer", status: "idle", description: "Writes email", sector: 0 });
       expect(state.permissions).toEqual([]);
       expect(state.chat.at(-1)).toEqual({
         author: "system",
@@ -180,11 +236,20 @@ describe("the office", () => {
         agent_id: "chelo",
         total_cost_usd: 0.2,
         turns: 2,
+        context_tokens: 100,
+        context_window: 1000,
       });
 
       const state = applyServerMessage(spent, { type: "conversation_reset", agent_id: "mailer" });
 
-      expect(state.agents[0]).toEqual({ id: "chelo", status: "idle", totalCostUsd: 0.2, turns: 2 });
+      expect(state.agents[0]).toEqual({
+        id: "chelo",
+        status: "idle",
+        totalCostUsd: 0.2,
+        turns: 2,
+        contextTokens: 100,
+        contextWindow: 1000,
+      });
     });
 
     it("explains in the chat why an agent could not be dismissed and keeps it", () => {
@@ -227,9 +292,18 @@ describe("the office", () => {
         agent_id: "chelo",
         total_cost_usd: 0.114,
         turns: 2,
+        context_tokens: 0,
+        context_window: 0,
       });
 
-      expect(state.agents[0]).toEqual({ id: "chelo", status: "idle", totalCostUsd: 0.114, turns: 2 });
+      expect(state.agents[0]).toEqual({
+        id: "chelo",
+        status: "idle",
+        totalCostUsd: 0.114,
+        turns: 2,
+        contextTokens: 0,
+        contextWindow: 0,
+      });
     });
 
     it("records the spend of an agent it had not seen", () => {
@@ -238,9 +312,11 @@ describe("the office", () => {
         agent_id: "builder",
         total_cost_usd: 0.5,
         turns: 1,
+        context_tokens: 0,
+        context_window: 0,
       });
 
-      expect(state.agents[1]).toEqual({ id: "builder", status: "idle", totalCostUsd: 0.5, turns: 1 });
+      expect(state.agents[1]).toMatchObject({ id: "builder", status: "idle", totalCostUsd: 0.5, turns: 1 });
     });
   });
 

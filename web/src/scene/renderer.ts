@@ -6,9 +6,13 @@ import {
   DESK_HEIGHT,
   DESK_WIDTH,
   DOOR,
+  DOORWAY_HALF_GAP,
   SCENE_HEIGHT,
   SCENE_WIDTH,
   WALL_HEIGHT,
+  WALL_THICKNESS,
+  doorwayOf,
+  roomOf,
 } from "./layout";
 import { frameAt, poseFor } from "./pose";
 import { isMoving, type Character, type Scene } from "./scene";
@@ -26,17 +30,59 @@ const PIXELS_PER_LETTER = 5;
 const TYPING_PERIOD_MS = 250;
 const STRIDE_PERIOD_MS = 200;
 const BOUNCE_PERIOD_MS = 500;
-const WINDOWS = 4;
+const WINDOWS = 6;
+const SECTORS = [0, 1, 2, 3] as const;
+const SIGN_OFFSET_Y = 5;
+const DOOR_WIDTH = 20;
+const DOOR_HEIGHT = 6;
 
 type Statuses = ReadonlyMap<string, AgentStatus>;
 
-// Everything behind the people: carpet, wall, windows, door and plants.
-function drawRoom(drawing: Drawing): void {
-  drawing.fillRect(COLORS.floor, 0, 0, SCENE_WIDTH, SCENE_HEIGHT);
-  for (let y = WALL_HEIGHT; y < SCENE_HEIGHT; y += TILE) {
-    for (let x = 0; x < SCENE_WIDTH; x += TILE) {
-      if ((x + y) / TILE % 2 === 0) drawing.fillRect(COLORS.floorAlt, x, y, TILE, TILE);
+function checker(drawing: Drawing, color: string, x: number, y: number, width: number, height: number): void {
+  for (let top = 0; top < height; top += TILE) {
+    for (let left = 0; left < width; left += TILE) {
+      // Counted from the corner of the area, so it looks the same wherever the area starts.
+      const isAlternate = (left / TILE + top / TILE) % 2 === 0;
+      // The last tile of a row or column is cut short where the area ends, so it never spills over.
+      const tileWidth = Math.min(TILE, width - left);
+      const tileHeight = Math.min(TILE, height - top);
+      if (isAlternate) drawing.fillRect(color, x + left, y + top, tileWidth, tileHeight);
     }
+  }
+}
+
+// Each room is walled off from the lobby and the hall, except for a doorway to walk through.
+function drawPartitions(drawing: Drawing, sector: number): void {
+  const room = roomOf(sector);
+  const doorway = doorwayOf(sector);
+  const wallX = doorway.x === room.x ? room.x : doorway.x - WALL_THICKNESS;
+  drawing.fillRect(COLORS.partition, wallX, room.y, WALL_THICKNESS, doorway.y - DOORWAY_HALF_GAP - room.y);
+  const below = doorway.y + DOORWAY_HALF_GAP;
+  drawing.fillRect(COLORS.partition, wallX, below, WALL_THICKNESS, room.y + room.height - below);
+  // The wall facing the hall between the top and the bottom rooms.
+  const hallY = room.y === WALL_HEIGHT ? room.y + room.height - WALL_THICKNESS : room.y;
+  drawing.fillRect(COLORS.partition, room.x, hallY, room.width, WALL_THICKNESS);
+}
+
+function drawSign(drawing: Drawing, sector: number, name: string | undefined): void {
+  // A room with no name yet has no sign.
+  if (name === undefined) return;
+  const room = roomOf(sector);
+  const centre = room.x + room.width / 2;
+  const plateWidth = name.length * PIXELS_PER_LETTER + 6;
+  const y = room.y + SIGN_OFFSET_Y;
+  drawing.fillRect(COLORS.namePlate, centre - plateWidth / 2, y, plateWidth, 11);
+  drawing.drawText(name, COLORS.nameText, centre, y + 2);
+}
+
+// Everything behind the people: the lobby, the four rooms, wall, windows, door and plants.
+function drawOffice(drawing: Drawing, sectorNames: readonly string[]): void {
+  drawing.fillRect(COLORS.floor, 0, 0, SCENE_WIDTH, SCENE_HEIGHT);
+  checker(drawing, COLORS.floorAlt, 0, WALL_HEIGHT, SCENE_WIDTH, SCENE_HEIGHT - WALL_HEIGHT);
+  for (const sector of SECTORS) {
+    const room = roomOf(sector);
+    drawing.fillRect(COLORS.roomFloors[sector], room.x, room.y, room.width, room.height);
+    checker(drawing, COLORS.roomFloorsAlt[sector], room.x, room.y, room.width, room.height);
   }
   drawing.fillRect(COLORS.wall, 0, 0, SCENE_WIDTH, WALL_HEIGHT);
   drawing.fillRect(COLORS.wallShadow, 0, WALL_HEIGHT - 4, SCENE_WIDTH, 4);
@@ -45,11 +91,13 @@ function drawRoom(drawing: Drawing): void {
     drawing.fillRect(COLORS.windowFrame, x - 2, 4, 48, 20);
     drawing.fillRect(COLORS.window, x, 6, 44, 16);
   }
-  drawing.fillRect(COLORS.doorFrame, 0, DOOR.y - 10, 12, 28);
-  drawing.fillRect(COLORS.doorLeaf, 0, DOOR.y - 8, 10, 24);
-  drawing.fillRect(COLORS.doorKnob, 7, DOOR.y + 4, 2, 2);
-  drawPlant(drawing, 326, 150);
-  drawPlant(drawing, 8, 40);
+  for (const sector of SECTORS) drawPartitions(drawing, sector);
+  for (const sector of SECTORS) drawSign(drawing, sector, sectorNames[sector]);
+  drawing.fillRect(COLORS.doorFrame, DOOR.x - DOOR_WIDTH / 2 - 2, SCENE_HEIGHT - DOOR_HEIGHT - 2, DOOR_WIDTH + 4, DOOR_HEIGHT + 2);
+  drawing.fillRect(COLORS.doorLeaf, DOOR.x - DOOR_WIDTH / 2, SCENE_HEIGHT - DOOR_HEIGHT, DOOR_WIDTH, DOOR_HEIGHT);
+  drawing.fillRect(COLORS.doorKnob, DOOR.x + DOOR_WIDTH / 2 - 4, SCENE_HEIGHT - 4, 2, 2);
+  drawPlant(drawing, 196, 128);
+  drawPlant(drawing, 284, 262);
 }
 
 function drawPlant(drawing: Drawing, x: number, y: number): void {
@@ -96,12 +144,18 @@ function drawBubble(drawing: Drawing, character: Character, timeMs: number): voi
   drawing.drawSprite(EXCLAMATION, BUBBLE_PALETTE, Math.round(character.x) + 2, Math.round(character.y) - 11 - bounce, false);
 }
 
-export function renderScene(drawing: Drawing, scene: Scene, statuses: Statuses, timeMs: number): void {
+export function renderScene(
+  drawing: Drawing,
+  scene: Scene,
+  statuses: Statuses,
+  timeMs: number,
+  sectorNames: readonly string[],
+): void {
   const statusOf = (character: Character): AgentStatus => statuses.get(character.id) ?? "idle";
   const seated = scene.characters.filter((character) => !isMoving(character));
   const walking = scene.characters.filter(isMoving);
 
-  drawRoom(drawing);
+  drawOffice(drawing, sectorNames);
   // Sitting people go first so their desks hide their legs; walking people pass in front.
   for (const character of seated) drawCharacter(drawing, character, statusOf(character), timeMs);
   for (const character of scene.characters) drawDesk(drawing, character, statusOf(character), timeMs);

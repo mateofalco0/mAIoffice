@@ -11,6 +11,7 @@ import type {
   ConversationReset,
   PermissionRequested,
   PermissionResolved,
+  SectorsListed,
 } from "../protocol/messages";
 
 export type ServerMessage =
@@ -25,4 +26,5 @@ export type ServerMessage =
   | PermissionRequested
   | PermissionResolved
   | ConversationReset
+  | SectorsListed
   | ConnectorStatusChanged;

@@ -81,13 +81,14 @@ textarea {
   padding: 16px;
   background: var(--stage);
   min-height: 0;
+  /* The picture is sized from the room this area leaves, so it never spills over the roster. */
+  container-type: size;
 }
 
 .office-scene {
-  width: 100%;
-  max-height: 100%;
-  max-width: 1100px;
-  aspect-ratio: 352 / 192;
+  width: min(100cqw, calc(100cqh * 1.5));
+  max-width: 1400px;
+  aspect-ratio: 480 / 320;
   object-fit: contain;
   image-rendering: pixelated;
   border: 4px solid #0a0d13;
@@ -219,7 +220,9 @@ button:disabled {
   display: flex;
   gap: 16px;
   align-items: flex-start;
+  max-height: 220px;
   padding: 10px 16px;
+  overflow-y: auto;
   border-top: 1px solid var(--line);
 }
 
@@ -278,49 +281,116 @@ button:disabled {
   background: var(--attention);
 }
 
+.agent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .agent small,
-.agent div {
+.agent .agent-state,
+.agent .agent-description {
   display: block;
+  margin: 0;
   color: var(--muted);
 }
 
-.agent div {
+/* The description is cut to one line so every card keeps the same height. */
+.agent .agent-description {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The description line is cut to one line, but the question about deleting must be read in full. */
-.agent .agent-confirm {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
+.agent-sector {
+  color: var(--working);
 }
 
-.agent .agent-confirm p {
-  margin: 4px 0;
+.agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
 }
 
-.new-agent {
-  position: relative;
-  flex-shrink: 0;
+.agent-actions button {
+  padding: 2px 8px;
+  font-size: 12px;
 }
 
-.new-agent > button[aria-expanded="true"] {
-  border-color: var(--muted);
+/* How full the conversation is: the fuller, the more every message costs. */
+.context-gauge {
+  height: 6px;
+  margin-top: 4px;
+  background: var(--field);
+}
+
+.context-gauge span {
+  display: block;
+  height: 100%;
+  background: var(--working);
+}
+
+.context-gauge[data-level="medium"] span {
+  background: var(--attention);
+}
+
+.context-gauge[data-level="high"] span {
+  background: #ff6b6b;
+}
+
+.topbar-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(8 10 15 / 0.72);
+}
+
+.dialog {
+  display: grid;
+  gap: 12px;
+  width: min(480px, 100%);
+  max-height: calc(100vh - 32px);
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.dialog-header {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.dialog p {
+  margin: 0;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
 }
 
 .agent-form {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
-  z-index: 2;
   display: grid;
-  gap: 8px;
-  width: 340px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  background: var(--panel);
+  gap: 10px;
 }
 
 .agent-form label {
@@ -329,10 +399,44 @@ button:disabled {
   color: var(--muted);
 }
 
+.agent-form .check label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.agent-form .check small {
+  display: block;
+  margin-left: 24px;
+  color: var(--muted);
+}
+
 .agent-form ul {
   margin: 0;
   padding: 0;
   list-style: none;
+  color: var(--attention);
+}
+
+.sectors-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.sector-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.sector-row label {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.sectors-panel [role="alert"] {
   color: var(--attention);
 }
 

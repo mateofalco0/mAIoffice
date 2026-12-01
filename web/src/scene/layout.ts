@@ -3,29 +3,70 @@ export interface Point {
   readonly y: number;
 }
 
-// The room is drawn at this size and scaled up by the page, so every pixel stays a pixel.
-export const SCENE_WIDTH = 352;
-export const SCENE_HEIGHT = 192;
+export interface Room {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+// The office is drawn at this size and scaled up by the page, so every pixel stays a pixel.
+export const SCENE_WIDTH = 480;
+export const SCENE_HEIGHT = 320;
 export const WALL_HEIGHT = 32;
 export const DESK_WIDTH = 32;
 export const DESK_HEIGHT = 14;
-export const MAX_DESKS = 10;
-export const CORRIDOR_Y = 122;
-export const DOOR: Point = { x: 4, y: 176 };
-// The orchestrator sits at the head of the room, facing everyone else.
-export const BOSS_DESK: Point = { x: 160, y: 52 };
+export const DESKS_PER_ROOM = 2 * 2;
+export const ROOM_WIDTH = 184;
+export const ROOM_HEIGHT = 116;
+export const WALL_THICKNESS = 3;
+// How far a doorway reaches above and below its centre.
+export const DOORWAY_HALF_GAP = 12;
+export const DOOR: Point = { x: 236, y: 304 };
+// Chelo sits in the lobby in the middle, with a room in every corner around it.
+export const BOSS_DESK: Point = { x: 224, y: 168 };
 
-const DESKS_PER_ROW = 5;
-const FIRST_ROW_Y = 100;
-const SECOND_ROW_Y = 148;
-const FIRST_COLUMN_X = 32;
-const COLUMN_SPACING = 64;
+const FIRST_DESK_X = 20;
+const DESK_COLUMN_SPACING = 84;
+const FIRST_DESK_ROW_Y = 30;
+const SECOND_DESK_ROW_Y = 78;
+// The doorway is level with the gap between the two rows of desks, so nobody walks through one.
+const DOORWAY_OFFSET_Y = 61;
+const LOBBY_LANE_LEFT_X = 200;
+const LOBBY_LANE_RIGHT_X = 280;
+const STEP_INSIDE = 8;
+const LANE_BESIDE_DESK = 8;
+const COLUMNS = 2;
 
-export function deskPosition(index: number): Point {
-  const slot = index % MAX_DESKS;
+// The corners in order: top left, top right, bottom left, bottom right.
+export function roomOf(sector: number): Room {
   return {
-    x: FIRST_COLUMN_X + (slot % DESKS_PER_ROW) * COLUMN_SPACING,
-    y: slot < DESKS_PER_ROW ? FIRST_ROW_Y : SECOND_ROW_Y,
+    x: isOnTheRight(sector) ? SCENE_WIDTH - ROOM_WIDTH : 0,
+    y: sector < 2 ? WALL_HEIGHT : SCENE_HEIGHT - ROOM_HEIGHT,
+    width: ROOM_WIDTH,
+    height: ROOM_HEIGHT,
+  };
+}
+
+function isOnTheRight(sector: number): boolean {
+  return sector % 2 === 1;
+}
+
+// A gap in the wall that faces the lobby.
+export function doorwayOf(sector: number): Point {
+  const room = roomOf(sector);
+  return {
+    x: isOnTheRight(sector) ? room.x : room.x + room.width,
+    y: room.y + DOORWAY_OFFSET_Y,
+  };
+}
+
+export function deskPosition(sector: number, slot: number): Point {
+  const room = roomOf(sector);
+  const place = slot % DESKS_PER_ROOM;
+  return {
+    x: room.x + FIRST_DESK_X + (place % COLUMNS) * DESK_COLUMN_SPACING,
+    y: room.y + (place < COLUMNS ? FIRST_DESK_ROW_Y : SECOND_DESK_ROW_Y),
   };
 }
 
@@ -34,14 +75,27 @@ export function seatFor(desk: Point): Point {
   return { x: desk.x + 10, y: desk.y - 12 };
 }
 
-// Along the corridor, then up or down the gap beside the desk, so nobody walks through furniture.
-export function routeToSeat(desk: Point): Point[] {
+// Along the lobby to the room's doorway, through it, then beside the desk, so nobody walks
+// through furniture.
+export function routeToSeat(sector: number, desk: Point): Point[] {
   const seat = seatFor(desk);
-  const lane = desk.x - 8;
+  const doorway = doorwayOf(sector);
+  const onTheRight = isOnTheRight(sector);
+  const lane = onTheRight ? LOBBY_LANE_RIGHT_X : LOBBY_LANE_LEFT_X;
+  const inside = doorway.x + (onTheRight ? STEP_INSIDE : -STEP_INSIDE);
+  const besideDesk = desk.x - LANE_BESIDE_DESK;
   return [
-    { x: DOOR.x, y: CORRIDOR_Y },
-    { x: lane, y: CORRIDOR_Y },
-    { x: lane, y: seat.y },
+    { x: lane, y: DOOR.y },
+    { x: lane, y: doorway.y },
+    { x: inside, y: doorway.y },
+    { x: besideDesk, y: doorway.y },
+    { x: besideDesk, y: seat.y },
     seat,
   ];
+}
+
+// Straight up the middle of the lobby.
+export function routeToBossSeat(): Point[] {
+  const seat = seatFor(BOSS_DESK);
+  return [{ x: seat.x, y: DOOR.y }, seat];
 }

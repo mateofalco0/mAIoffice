@@ -22,9 +22,15 @@ function upsertAgent(
   return agents.map((agent) => (agent.id === id ? { ...agent, ...change } : agent));
 }
 
-// The spend and turns belonged to the conversation that ended, so a new one starts from none.
+// The spend, turns and context belonged to the conversation that ended, so a new one starts from
+// none.
 function withoutSpend(agent: AgentView): AgentView {
-  return { id: agent.id, status: "idle", ...(agent.description !== undefined && { description: agent.description }) };
+  return {
+    id: agent.id,
+    status: "idle",
+    ...(agent.description !== undefined && { description: agent.description }),
+    ...(agent.sector !== undefined && { sector: agent.sector }),
+  };
 }
 
 function withEntry(state: OfficeState, entry: ChatEntry): OfficeState {
@@ -47,7 +53,8 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
       return {
         ...state,
         agents: message.agents.reduce(
-          (agents, listed) => upsertAgent(agents, listed.name, { description: listed.description }),
+          (agents, listed) =>
+            upsertAgent(agents, listed.name, { description: listed.description, sector: listed.sector }),
           state.agents,
         ),
       };
@@ -57,6 +64,7 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
           ...state,
           agents: upsertAgent(state.agents, message.agent.name, {
             description: message.agent.description,
+            sector: message.agent.sector,
           }),
         },
         { author: "system", agentId: message.agent.name, text: `Agent ${message.agent.name} was created.` },
@@ -93,6 +101,8 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
         agentId: message.name,
         text: `Agent ${message.name} could not be dismissed: ${message.reason}`,
       });
+    case "sectors_listed":
+      return { ...state, sectors: message.names };
     case "connector_status_changed":
       return { ...state, connectorOnline: message.online };
     case "permission_requested":
@@ -130,6 +140,8 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
         agents: upsertAgent(state.agents, message.agent_id, {
           totalCostUsd: message.total_cost_usd,
           turns: message.turns,
+          contextTokens: message.context_tokens,
+          contextWindow: message.context_window,
         }),
       };
   }

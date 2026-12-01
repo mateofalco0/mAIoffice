@@ -1,20 +1,38 @@
 import { describe, expect, it } from "vitest";
 import type { AgentStatus } from "../protocol/messages";
 import { COLORS } from "./colors";
-import { SCENE_HEIGHT, SCENE_WIDTH, BOSS_DESK } from "./layout";
+import {
+  BOSS_DESK,
+  DOORWAY_HALF_GAP,
+  SCENE_HEIGHT,
+  SCENE_WIDTH,
+  WALL_THICKNESS,
+  doorwayOf,
+  roomOf,
+} from "./layout";
 import { RecordingDrawing, type Call } from "./recording-drawing";
 import { renderScene } from "./renderer";
-import { advance, emptyScene, settle, syncScene, type Scene } from "./scene";
+import { advance, emptyScene, settle, syncScene, type Scene, type SceneAgent } from "./scene";
 import { EXCLAMATION, characterSprite } from "./sprites";
+
+const SIGNS = ["North", "East", "South", "West"] as const;
 
 function draw(scene: Scene, statuses: Record<string, AgentStatus>, timeMs = 0): Call[] {
   const drawing = new RecordingDrawing();
-  renderScene(drawing, scene, new Map(Object.entries(statuses)), timeMs);
+  renderScene(drawing, scene, new Map(Object.entries(statuses)), timeMs, SIGNS);
   return drawing.calls;
 }
 
+function agents(...ids: string[]): SceneAgent[] {
+  return ids.map((id) => ({ id, sector: 0 }));
+}
+
 function seated(...ids: string[]): Scene {
-  return settle(syncScene(emptyScene(), ids));
+  return settle(syncScene(emptyScene(), agents(...ids)));
+}
+
+function textsOnDesks(calls: Call[]): string[] {
+  return calls.flatMap((call) => (call.kind === "text" && !SIGNS.some((sign) => sign === call.text) ? [call.text] : []));
 }
 
 function colorsUsed(calls: Call[]): Set<string> {
@@ -51,17 +69,13 @@ describe("renderScene", () => {
   });
 
   it("writes each agent's name on its desk", () => {
-    const names = draw(seated("chelo", "mailer"), {}).flatMap((call) =>
-      call.kind === "text" ? [call.text] : [],
-    );
-
-    expect(names).toEqual(["chelo", "mailer"]);
+    expect(textsOnDesks(draw(seated("chelo", "mailer"), {}))).toEqual(["chelo", "mailer"]);
   });
 
   it("puts a plate behind each name so it can be read against the carpet", () => {
     const calls = draw(seated("mailer"), {});
 
-    const text = calls.findIndex((call) => call.kind === "text");
+    const text = calls.findIndex((call) => call.kind === "text" && call.text === "mailer");
     const plate = calls[text - 1];
 
     expect(plate?.kind === "rect" && plate.color === COLORS.namePlate).toBe(true);
@@ -69,7 +83,10 @@ describe("renderScene", () => {
 
   it("makes the plate wider for a longer name", () => {
     const plateWidth = (id: string): number => {
-      const plate = draw(seated(id), {}).find((call) => call.kind === "rect" && call.color === COLORS.namePlate);
+      // The signs on the rooms come first, and the desk plate is the last one drawn.
+      const plate = draw(seated(id), {})
+        .filter((call) => call.kind === "rect" && call.color === COLORS.namePlate)
+        .at(-1);
       return plate?.kind === "rect" ? plate.width : 0;
     };
 
@@ -81,9 +98,7 @@ describe("renderScene", () => {
   });
 
   it("shortens a name too long for its desk", () => {
-    const [name] = draw(seated("a-very-long-agent-name"), {}).flatMap((call) =>
-      call.kind === "text" ? [call.text] : [],
-    );
+    const [name] = textsOnDesks(draw(seated("a-very-long-agent-name"), {}));
 
     expect(name).toBe("a-very-long-…");
   });
@@ -126,8 +141,8 @@ describe("renderScene", () => {
   });
 
   it("draws people sitting behind their desks and people walking in front of them", () => {
-    const sitting = settle(syncScene(emptyScene(), ["sitting"]));
-    const scene = advance(syncScene(sitting, ["sitting", "walking"]), 100);
+    const sitting = settle(syncScene(emptyScene(), agents("sitting")));
+    const scene = advance(syncScene(sitting, agents("sitting", "walking")), 100);
     const calls = draw(scene, {});
     const same = (call: Call, wanted: readonly string[]): boolean =>
       call.kind === "sprite" && call.sprite.join("") === wanted.join("");
@@ -143,7 +158,7 @@ describe("renderScene", () => {
   });
 
   it("turns a character around when it faces left", () => {
-    const entering = syncScene(emptyScene(), ["mailer"]);
+    const entering = syncScene(emptyScene(), agents("mailer"));
     const facing = {
       ...entering,
       characters: entering.characters.map((character) => ({ ...character, facing: "left" as const })),
@@ -158,5 +173,105 @@ describe("renderScene", () => {
     const scene = seated("chelo", "mailer");
 
     expect(draw(scene, { mailer: "working" }, 1234)).toEqual(draw(scene, { mailer: "working" }, 1234));
+  });
+
+  describe("the rooms", () => {
+    it("gives each room its own floor, so the four corners can be told apart", () => {
+      const calls = draw(emptyScene(), {});
+
+      const tints = [0, 1, 2, 3].map((sector) => {
+        const room = roomOf(sector);
+        const floor = calls.find(
+          (call) =>
+            call.kind === "rect" &&
+            call.x === room.x &&
+            call.y === room.y &&
+            call.width === room.width &&
+            call.height === room.height,
+        );
+        return floor?.kind === "rect" ? floor.color : null;
+      });
+
+      expect(tints.every((tint) => tint !== null)).toBe(true);
+      expect(new Set(tints).size).toBe(4);
+    });
+
+    it("keeps the pattern on each floor inside its own room", () => {
+      const calls = draw(emptyScene(), {});
+
+      for (const sector of [0, 1, 2, 3]) {
+        const room = roomOf(sector);
+        const tiles = calls.filter((call) => call.kind === "rect" && call.color === COLORS.roomFloorsAlt[sector]);
+
+        expect(tiles.length).toBeGreaterThan(0);
+        for (const tile of tiles) {
+          if (tile.kind !== "rect") continue;
+          expect(tile.x).toBeGreaterThanOrEqual(room.x);
+          expect(tile.y).toBeGreaterThanOrEqual(room.y);
+          expect(tile.x + tile.width).toBeLessThanOrEqual(room.x + room.width);
+          expect(tile.y + tile.height).toBeLessThanOrEqual(room.y + room.height);
+        }
+      }
+    });
+
+    it("walls each room off from the lobby, leaving a doorway to walk through", () => {
+      const calls = draw(emptyScene(), {});
+
+      for (const sector of [0, 1, 2, 3]) {
+        const room = roomOf(sector);
+        const doorway = doorwayOf(sector);
+        const wall = calls.filter(
+          (call) =>
+            call.kind === "rect" &&
+            call.color === COLORS.partition &&
+            call.width === WALL_THICKNESS &&
+            call.x >= doorway.x - WALL_THICKNESS &&
+            call.x <= doorway.x &&
+            call.y >= room.y &&
+            call.y + call.height <= room.y + room.height,
+        );
+
+        expect(wall.map((piece) => (piece.kind === "rect" ? [piece.y, piece.y + piece.height] : []))).toEqual([
+          [room.y, doorway.y - DOORWAY_HALF_GAP],
+          [doorway.y + DOORWAY_HALF_GAP, room.y + room.height],
+        ]);
+      }
+    });
+
+    it("writes the name of each room on a sign inside it", () => {
+      const calls = draw(emptyScene(), {});
+
+      for (const [sector, name] of SIGNS.entries()) {
+        const room = roomOf(sector);
+        const sign = calls.find((call) => call.kind === "text" && call.text === name);
+
+        expect(sign?.kind === "text" && sign.x).toBe(room.x + room.width / 2);
+        expect(sign?.kind === "text" && sign.y).toBeGreaterThan(room.y);
+        expect(sign?.kind === "text" && sign.y).toBeLessThan(room.y + 20);
+      }
+    });
+
+    it("puts a plate behind each sign so it can be read against the floor", () => {
+      const calls = draw(emptyScene(), {});
+
+      const at = calls.findIndex((call) => call.kind === "text" && call.text === "North");
+
+      const plate = calls[at - 1];
+      expect(plate?.kind === "rect" && plate.color === COLORS.namePlate).toBe(true);
+    });
+
+    it("draws no sign on a room that has no name yet", () => {
+      const drawing = new RecordingDrawing();
+
+      renderScene(drawing, emptyScene(), new Map(), 0, []);
+
+      expect(drawing.calls.some((call) => call.kind === "text")).toBe(false);
+    });
+
+    it("draws the door at the bottom of the lobby", () => {
+      const door = draw(emptyScene(), {}).find((call) => call.kind === "rect" && call.color === COLORS.doorLeaf);
+
+      expect(door?.kind === "rect" && door.y + door.height).toBe(SCENE_HEIGHT);
+    });
   });
 });

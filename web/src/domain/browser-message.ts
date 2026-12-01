@@ -5,6 +5,7 @@ import type {
   ChatMessageSent,
   ConversationResetRequested,
   PermissionAnswered,
+  SectorRenameRequested,
 } from "../protocol/messages";
 
 export type BrowserMessage = 
@@ -13,4 +14,5 @@ export type BrowserMessage =
   | AgentDismissRequested
   | AgentsListRequested
   | ConversationResetRequested
-  | PermissionAnswered;
+  | PermissionAnswered
+  | SectorRenameRequested;

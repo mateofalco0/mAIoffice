@@ -21,14 +21,53 @@ describe("parseServerMessage", () => {
     });
   });
 
-  it("reads the list of agents", () => {
-    const agents = [{ name: "mailer", description: "Writes email" }];
+  it("reads the list of agents with the sector each one works in", () => {
+    const agents = [{ name: "mailer", description: "Writes email", sector: 2 }];
 
     expect(parse({ type: "agents_listed", agents })).toEqual({ type: "agents_listed", agents });
   });
 
+  it("puts an agent with no sector in the first one", () => {
+    const agents = [{ name: "mailer", description: "Writes email" }];
+
+    expect(parse({ type: "agents_listed", agents })).toEqual({
+      type: "agents_listed",
+      agents: [{ name: "mailer", description: "Writes email", sector: 0 }],
+    });
+  });
+
+  it("reads the names of the four sectors", () => {
+    const message = { type: "sectors_listed", names: ["Dev", "Mail", "Docs", "General"] };
+
+    expect(parse(message)).toEqual(message);
+  });
+
+  it("reads how full an agent's context is", () => {
+    const message = {
+      type: "agent_usage_reported",
+      agent_id: "chelo",
+      total_cost_usd: 0.1,
+      turns: 1,
+      context_tokens: 32000,
+      context_window: 1000000,
+    };
+
+    expect(parse(message)).toEqual(message);
+  });
+
+  it("treats a usage report without a context as an unknown one", () => {
+    expect(parse({ type: "agent_usage_reported", agent_id: "chelo", total_cost_usd: 0.1, turns: 1 })).toEqual({
+      type: "agent_usage_reported",
+      agent_id: "chelo",
+      total_cost_usd: 0.1,
+      turns: 1,
+      context_tokens: 0,
+      context_window: 0,
+    });
+  });
+
   it("reads a created agent", () => {
-    const agent = { name: "mailer", description: "Writes email" };
+    const agent = { name: "mailer", description: "Writes email", sector: 1 };
 
     expect(parse({ type: "agent_created", agent })).toEqual({ type: "agent_created", agent });
   });
@@ -58,7 +97,14 @@ describe("parseServerMessage", () => {
   });
 
   it("reads a usage report", () => {
-    const message = { type: "agent_usage_reported", agent_id: "chelo", total_cost_usd: 0.1, turns: 2 };
+    const message = {
+      type: "agent_usage_reported",
+      agent_id: "chelo",
+      total_cost_usd: 0.1,
+      turns: 2,
+      context_tokens: 0,
+      context_window: 0,
+    };
 
     expect(parse(message)).toEqual(message);
   });
@@ -116,6 +162,12 @@ describe("parseServerMessage", () => {
     ["a created agent that is not an object", JSON.stringify({ type: "agent_created", agent: "mailer" })],
     ["a failed creation without a reason", JSON.stringify({ type: "agent_creation_failed", name: "mailer" })],
     ["a fresh conversation without an agent", JSON.stringify({ type: "conversation_reset" })],
+    ["a list with an agent in a sector that does not exist", JSON.stringify({ type: "agents_listed", agents: [{ name: "a", description: "x", sector: 4 }] })],
+    ["a list with a sector that is not a number", JSON.stringify({ type: "agents_listed", agents: [{ name: "a", description: "x", sector: "one" }] })],
+    ["sector names that are not four", JSON.stringify({ type: "sectors_listed", names: ["a", "b", "c"] })],
+    ["sector names that are not a list", JSON.stringify({ type: "sectors_listed", names: "abcd" })],
+    ["a blank sector name", JSON.stringify({ type: "sectors_listed", names: ["a", " ", "c", "d"] })],
+    ["a usage report with a negative context", JSON.stringify({ type: "agent_usage_reported", agent_id: "chelo", total_cost_usd: 0, turns: 0, context_tokens: -1, context_window: 0 })],
     ["a dismissal without a name", JSON.stringify({ type: "agent_dismissed" })],
     ["a failed dismissal without a reason", JSON.stringify({ type: "agent_dismissal_failed", name: "mailer" })],
     [

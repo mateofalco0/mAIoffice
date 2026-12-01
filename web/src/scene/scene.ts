@@ -1,10 +1,26 @@
 import { ORCHESTRATOR_ID } from "../domain/orchestrator";
-import { BOSS_DESK, DOOR, MAX_DESKS, deskPosition, routeToSeat, seatFor, type Point } from "./layout";
+import {
+  BOSS_DESK,
+  DESKS_PER_ROOM,
+  DOOR,
+  deskPosition,
+  routeToBossSeat,
+  routeToSeat,
+  seatFor,
+  type Point,
+} from "./layout";
 
 export type Facing = "left" | "right";
 
+// Who is in the office and which room each works in.
+export interface SceneAgent {
+  readonly id: string;
+  readonly sector: number;
+}
+
 export interface Character {
   readonly id: string;
+  readonly sector: number;
   readonly desk: Point;
   readonly x: number;
   readonly y: number;
@@ -27,29 +43,32 @@ export function isMoving(character: Character): boolean {
   return character.route.length > 0;
 }
 
-export function syncScene(scene: Scene, agentIds: readonly string[]): Scene {
-  const present = new Set(agentIds);
-  // An agent that was dismissed leaves the room, and its desk is free for the next one.
-  const staying = scene.characters.filter((character) => present.has(character.id));
+export function syncScene(scene: Scene, agents: readonly SceneAgent[]): Scene {
+  // An agent that was dismissed leaves, and one that changed room leaves to come back into the
+  // new one, so in both cases its desk is free for the next.
+  const staying = scene.characters.filter((character) =>
+    agents.some((agent) => agent.id === character.id && agent.sector === character.sector),
+  );
   const known = new Set(staying.map((character) => character.id));
-  const fresh = agentIds.filter((id) => !known.has(id));
+  const fresh = agents.filter((agent) => !known.has(agent.id));
   if (fresh.length === 0 && staying.length === scene.characters.length) return scene;
   const taken = staying.map((character) => character.desk);
-  const entering = fresh.map((id): Character => {
-    const desk = id === ORCHESTRATOR_ID ? BOSS_DESK : firstFreeDesk(taken);
+  const entering = fresh.map((agent): Character => {
+    const isBoss = agent.id === ORCHESTRATOR_ID;
+    const desk = isBoss ? BOSS_DESK : firstFreeDesk(taken, agent.sector);
     taken.push(desk);
-    return { id, desk, x: DOOR.x, y: DOOR.y, route: routeToSeat(desk), facing: "right" };
+    const route = isBoss ? routeToBossSeat() : routeToSeat(agent.sector, desk);
+    return { id: agent.id, sector: agent.sector, desk, x: DOOR.x, y: DOOR.y, route, facing: "right" };
   });
   return { characters: [...staying, ...entering] };
 }
 
-function firstFreeDesk(taken: readonly Point[]): Point {
-  for (let slot = 0; slot < MAX_DESKS; slot += 1) {
-    const desk = deskPosition(slot);
-    if (!taken.some((other) => other.x === desk.x && other.y === desk.y)) return desk;
-  }
-  // Every desk is taken, so the newcomer shares one rather than standing in the corridor.
-  return deskPosition(taken.length);
+function firstFreeDesk(taken: readonly Point[], sector: number): Point {
+  const free = Array.from({ length: DESKS_PER_ROOM }, (_, slot) => deskPosition(sector, slot)).find(
+    (desk) => !taken.some((other) => other.x === desk.x && other.y === desk.y),
+  );
+  // Every desk of the room is taken, so the newcomer shares one rather than stand in the aisle.
+  return free ?? deskPosition(sector, taken.length);
 }
 
 export function advance(scene: Scene, elapsedMs: number): Scene {

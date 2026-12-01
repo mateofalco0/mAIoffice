@@ -2,17 +2,18 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ORCHESTRATOR_ID } from "../domain/orchestrator";
 import { applyServerMessage, recordUserMessage } from "../domain/office-reducer";
 import { initialOfficeState } from "../domain/office-state";
+import { occupancyOf } from "../domain/sectors";
 import { OfficeConnection, type ConnectionStatus } from "../transport/office-connection";
 import type { SocketFactory } from "../transport/web-socket-like";
 import { AgentList } from "./agent-list";
 import type { BrowserMessage } from "../domain/browser-message";
 import { ChatPanel } from "./chat-panel";
+import { Dialog } from "./dialog";
 import { OfficeCanvas } from "./office-canvas";
 import { useReducedMotion } from "./use-reduced-motion";
 import { CreateAgentForm } from "./create-agent-form";
-import { SectorForm } from "./sector-form";
-import type { AgentCreateRequested } from "../protocol/messages";
 import { PermissionPrompts } from "./permission-prompts";
+import { SectorsPanel } from "./sectors-panel";
 
 interface AppProps {
   readonly serverUrl: string;
@@ -29,12 +30,14 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
   closed: "Disconnected",
 };
 
+// Only one window is open at a time.
+type OpenWindow = "new-agent" | "sectors" | null;
+
 export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppProps) {
   const [office, setOffice] = useState(initialOfficeState);
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [recipient, setRecipient] = useState<string>(ORCHESTRATOR_ID);
-  const [formOpen, setFormOpen] = useState(false);
-  const [sectorFormOpen, setSectorFormOpen] = useState(false);
+  const [openWindow, setOpenWindow] = useState<OpenWindow>(null);
   const connection = useRef<OfficeConnection | null>(null);
   const reducedMotion = useReducedMotion();
 
@@ -65,12 +68,11 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
 
   function createAgent(request: BrowserMessage): void {
     connection.current?.send(request);
-    setFormOpen(false);
+    setOpenWindow(null);
   }
 
-  function createSector(requests: AgentCreateRequested[]): void {
-    for (const request of requests) connection.current?.send(request);
-    setSectorFormOpen(false);
+  function renameSector(slot: number, name: string): void {
+    connection.current?.send({ type: "sector_rename_requested", slot, name });
   }
 
   function answerPermission(requestId: string, allowed: boolean): void {
@@ -81,8 +83,10 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
     connection.current?.send({ type: "agent_dismiss_requested", name });
   }
 
+  // Starting over with an agent usually means going on to talk to it, so it becomes the recipient.
   function startNewConversation(agentId: string): void {
     connection.current?.send({ type: "conversation_reset_requested", agent_id: agentId });
+    setRecipient(agentId);
   }
 
   // A dismissed agent leaves the roster, so what the user was writing to goes back to chelo.
@@ -109,10 +113,28 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
         <p className="connection" data-state={status}>
           {STATUS_LABELS[status]}
         </p>
+        <div className="topbar-actions">
+          <button
+            type="button"
+            onClick={() => {
+              setOpenWindow("new-agent");
+            }}
+          >
+            New agent
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpenWindow("sectors");
+            }}
+          >
+            Sectors
+          </button>
+        </div>
         {account}
       </header>
       <section className="stage">
-        <OfficeCanvas agents={office.agents} reducedMotion={reducedMotion} />
+        <OfficeCanvas agents={office.agents} sectorNames={office.sectors} reducedMotion={reducedMotion} />
       </section>
       <aside className="side">
         {office.connectorOnline === false && (
@@ -135,33 +157,35 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
           onSelect={setRecipient}
           onDismiss={dismissAgent}
           onNewConversation={startNewConversation}
+          sectors={office.sectors}
           canManage={canAct}
         />
-        <div className="new-agent">
-          <button
-            type="button"
-            aria-expanded={formOpen}
-            onClick={() => {
-              setFormOpen((open) => !open);
-            }}
-          >
-            New agent
-          </button>
-          {formOpen && <CreateAgentForm canCreate={canAct} onCreate={createAgent} />}
-        </div>
-        <div className="new-agent">
-          <button
-            type="button"
-            aria-expanded={sectorFormOpen}
-            onClick={() => {
-              setSectorFormOpen((open) => !open);
-            }}
-          >
-            New sector
-          </button>
-          {sectorFormOpen && <SectorForm canCreate={canAct} onCreate={createSector} />}
-        </div>
       </footer>
+      {openWindow === "new-agent" && (
+        <Dialog
+          title="New agent"
+          onClose={() => {
+            setOpenWindow(null);
+          }}
+        >
+          <CreateAgentForm
+            canCreate={canAct}
+            onCreate={createAgent}
+            sectors={office.sectors}
+            occupancy={occupancyOf(office.agents)}
+          />
+        </Dialog>
+      )}
+      {openWindow === "sectors" && (
+        <Dialog
+          title="Sectors"
+          onClose={() => {
+            setOpenWindow(null);
+          }}
+        >
+          <SectorsPanel names={office.sectors} canRename={canAct} onRename={renameSector} />
+        </Dialog>
+      )}
     </main>
   );
 }

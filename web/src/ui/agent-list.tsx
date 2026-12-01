@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { AgentView } from "../domain/agent-view";
+import { contextLevel, contextPercent, formatTokens } from "../domain/context-gauge";
 import { ORCHESTRATOR_ID } from "../domain/orchestrator";
 import type { AgentStatus } from "../protocol/messages";
+import { Dialog } from "./dialog";
 
 const STATUS_LABELS: Record<AgentStatus, string> = {
   idle: "Idle",
@@ -19,12 +21,35 @@ function usageLabel(agent: AgentView): string | null {
   return `$${cost} estimated · ${String(turns)} ${turns === 1 ? "turn" : "turns"}`;
 }
 
+function ContextGauge({ agent }: { readonly agent: AgentView }) {
+  const percent = contextPercent(agent.contextTokens, agent.contextWindow);
+  if (percent === null || agent.contextTokens === undefined || agent.contextWindow === undefined) return null;
+  return (
+    <>
+      <div
+        role="meter"
+        aria-label={`Context used by ${agent.id}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        data-level={contextLevel(percent)}
+        className="context-gauge"
+      >
+        <span style={{ width: `${String(percent)}%` }} />
+      </div>
+      <small>{`Context ${String(percent)}% · ${formatTokens(agent.contextTokens)} of ${formatTokens(agent.contextWindow)}`}</small>
+    </>
+  );
+}
+
 interface AgentListProps {
   readonly agents: readonly AgentView[];
   readonly selectedId: string;
   readonly onSelect: (agentId: string) => void;
   readonly onDismiss: (agentId: string) => void;
   readonly onNewConversation: (agentId: string) => void;
+  // The name of each room, for saying where an agent works.
+  readonly sectors: readonly string[];
   readonly canManage: boolean;
 }
 
@@ -34,81 +59,96 @@ export function AgentList({
   onSelect,
   onDismiss,
   onNewConversation,
+  sectors,
   canManage,
 }: AgentListProps) {
-  // Deleting cannot be undone, so one click only asks and a second one does it.
+  // Dismissing cannot be undone, so one click only asks and the answer is given in a window.
   const [confirming, setConfirming] = useState<string | null>(null);
 
   return (
-    <ul aria-label="Agents" className="roster-list">
-      {agents.map((agent) => {
-        const usage = usageLabel(agent);
-        return (
-          <li key={agent.id} className="agent" data-status={agent.status}>
-            <button
-              type="button"
-              className="agent-pick"
-              aria-pressed={agent.id === selectedId}
-              onClick={() => {
-                onSelect(agent.id);
-              }}
-            >
-              <span className="dot" aria-hidden="true" />
-              <strong>{agent.id}</strong>
-            </button>
-            {agent.id === ORCHESTRATOR_ID && <em> orchestrator</em>} <span>{STATUS_LABELS[agent.status]}</span>
-            {agent.description !== undefined && <div>{agent.description}</div>}
-            {usage !== null && <small>{usage}</small>}
-            <button
-              type="button"
-              className="agent-new-conversation"
-              aria-label={`New conversation with ${agent.id}`}
-              disabled={!canManage}
-              onClick={() => {
-                onNewConversation(agent.id);
-              }}
-            >
-              New conversation
-            </button>
-            {agent.id !== ORCHESTRATOR_ID && confirming !== agent.id && (
+    <>
+      <ul aria-label="Agents" className="roster-list">
+        {agents.map((agent) => {
+          const usage = usageLabel(agent);
+          const isBoss = agent.id === ORCHESTRATOR_ID;
+          return (
+            <li key={agent.id} className="agent" data-status={agent.status}>
               <button
                 type="button"
-                className="agent-dismiss"
-                aria-label={`Dismiss ${agent.id}`}
-                disabled={!canManage}
+                className="agent-pick"
+                aria-pressed={agent.id === selectedId}
                 onClick={() => {
-                  setConfirming(agent.id);
+                  onSelect(agent.id);
                 }}
               >
-                Dismiss
+                <span className="dot" aria-hidden="true" />
+                <strong>{agent.id}</strong>
               </button>
-            )}
-            {confirming === agent.id && (
-              <div role="group" className="agent-confirm" aria-label={`Dismiss ${agent.id}?`}>
-                <p>Delete {agent.id} for good? This cannot be undone.</p>
+              <span className="agent-state">
+                {isBoss && <em>orchestrator</em>} <span>{STATUS_LABELS[agent.status]}</span>
+              </span>
+              {!isBoss && <small className="agent-sector">{sectors[agent.sector ?? 0]}</small>}
+              {agent.description !== undefined && <p className="agent-description">{agent.description}</p>}
+              {usage !== null && <small>{usage}</small>}
+              <ContextGauge agent={agent} />
+              <span className="agent-actions">
                 <button
                   type="button"
+                  aria-label={`New conversation with ${agent.id}`}
                   disabled={!canManage}
                   onClick={() => {
-                    setConfirming(null);
-                    onDismiss(agent.id);
+                    onNewConversation(agent.id);
                   }}
                 >
-                  Yes, delete it
+                  New conversation
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirming(null);
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+                {!isBoss && (
+                  <button
+                    type="button"
+                    aria-label={`Dismiss ${agent.id}`}
+                    disabled={!canManage}
+                    onClick={() => {
+                      setConfirming(agent.id);
+                    }}
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {confirming !== null && (
+        <Dialog
+          title={`Dismiss ${confirming}?`}
+          onClose={() => {
+            setConfirming(null);
+          }}
+        >
+          <p>Delete {confirming} for good? This cannot be undone.</p>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              disabled={!canManage}
+              onClick={() => {
+                setConfirming(null);
+                onDismiss(confirming);
+              }}
+            >
+              Yes, delete it
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
