@@ -20,6 +20,8 @@ MESSAGE_TYPES = {
     "permission_requested",
     "permission_answered",
     "agent_usage_reported",
+    "permission_resolved",
+    "connector_status_changed",
 }
 
 

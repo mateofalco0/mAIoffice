@@ -11,8 +11,10 @@ from office_protocol.agent_usage_reported import AgentUsageReported
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.connector_status_changed import ConnectorStatusChanged
 from office_protocol.permission_answered import PermissionAnswered
 from office_protocol.permission_requested import PermissionRequested
+from office_protocol.permission_resolved import PermissionResolved
 from office_protocol.session_opened import SessionOpened
 
 Message = Annotated[
@@ -26,6 +28,8 @@ Message = Annotated[
     | AgentCreationFailed
     | PermissionRequested
     | PermissionAnswered
+    | PermissionResolved
+    | ConnectorStatusChanged
     | AgentUsageReported
     | SessionOpened,
     Field(discriminator="type"),

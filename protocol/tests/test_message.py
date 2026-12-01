@@ -14,9 +14,12 @@ from office_protocol.agent_usage_reported import AgentUsageReported
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.connector_status_changed import ConnectorStatusChanged
 from office_protocol.message import parse_message
 from office_protocol.permission_answered import PermissionAnswered
+from office_protocol.permission_outcome import PermissionOutcome
 from office_protocol.permission_requested import PermissionRequested
+from office_protocol.permission_resolved import PermissionResolved
 from office_protocol.session_opened import SessionOpened
 
 
@@ -65,9 +68,9 @@ def test_rejects_a_known_type_with_invalid_content() -> None:
 
 
 def test_parses_a_session_opened_notice() -> None:
-    raw = '{"type": "session_opened", "pairing_code": "abc123"}'
+    raw = '{"type": "session_opened", "account": "ana@example.com"}'
 
-    assert parse_message(raw) == SessionOpened(pairing_code="abc123")
+    assert parse_message(raw) == SessionOpened(account="ana@example.com")
 
 
 def test_parses_an_agent_reply() -> None:
@@ -101,5 +104,17 @@ def test_parses_the_permission_messages() -> None:
 
 def test_parses_a_usage_report() -> None:
     message = AgentUsageReported(agent_id="chelo", total_cost_usd=0.2, turns=3)
+
+    assert parse_message(message.model_dump_json()) == message
+
+
+def test_parses_a_resolved_permission() -> None:
+    message = PermissionResolved(request_id="r-1", outcome=PermissionOutcome.DENIED)
+
+    assert parse_message(message.model_dump_json()) == message
+
+
+def test_parses_a_connector_status() -> None:
+    message = ConnectorStatusChanged(online=False)
 
     assert parse_message(message.model_dump_json()) == message
