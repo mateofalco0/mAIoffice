@@ -7,26 +7,34 @@ from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
 from office_protocol.message import Message
 from office_protocol.orchestrator import ORCHESTRATOR_NAME
+from office_protocol.permission_answered import PermissionAnswered
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
 from office_connector.agent_catalog import AgentCatalog
 from office_connector.agent_sessions import AgentSessions
 from office_connector.outgoing_message import OutgoingMessage
+from office_connector.permission_answers import PermissionAnswers
 
 AGENT_NOT_AVAILABLE_REPLY = "There is no agent with that name. Create it first."
 ALREADY_EXISTS_REASON = "An agent with that name already exists."
 
 
 class MessageRouter:
-    def __init__(self, sessions: AgentSessions, catalog: AgentCatalog) -> None:
+    def __init__(
+        self, sessions: AgentSessions, catalog: AgentCatalog, permissions: PermissionAnswers
+    ) -> None:
         self._sessions = sessions
         self._catalog = catalog
+        self._permissions = permissions
 
     async def handle(self, message: Message) -> list[OutgoingMessage]:
         if isinstance(message, ChatMessageSent):
             return await self._chat(message)
         if isinstance(message, AgentCreateRequested):
             return [self._create_agent(message)]
+        if isinstance(message, PermissionAnswered):
+            self._permissions.answer(message.request_id, message.allowed)
+            return []
         if isinstance(message, AgentsListRequested):
             return [AgentsListed(agents=tuple(self._catalog.list_agents()))]
         return []

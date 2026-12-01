@@ -9,6 +9,7 @@ from office_protocol.agent_usage_reported import AgentUsageReported
 
 from office_connector.claude_events.assistant_text import AssistantText
 from office_connector.claude_events.claude_event import ClaudeEvent
+from office_connector.claude_events.subagent_started import SubagentStarted
 from office_connector.claude_events.thinking import Thinking
 from office_connector.claude_events.turn_finished import TurnFinished
 from office_connector.outgoing_message import OutgoingMessage
@@ -158,3 +159,107 @@ def test_closing_closes_every_session() -> None:
 
 def test_closing_a_pool_with_no_sessions_is_fine() -> None:
     _run(SessionPool(FakeRunnerFactory()).close())
+
+
+def test_a_message_can_be_published_to_the_outgoing_stream() -> None:
+    notice = AgentReplied(agent_id="chelo", text="hi")
+
+    async def scenario() -> list[OutgoingMessage]:
+        pool = SessionPool(FakeRunnerFactory())
+        await pool.publish(notice)
+        return await _take(pool, 1)
+
+    assert _run(scenario()) == [notice]
+
+
+def test_waiting_for_the_user_and_resuming_are_reported_for_that_agent() -> None:
+    async def scenario() -> list[OutgoingMessage]:
+        pool = SessionPool(FakeRunnerFactory())
+        try:
+            await pool.send("mailer", "go")
+            await pool.set_waiting("mailer", True)
+            await pool.set_waiting("mailer", False)
+            return await _take(pool, 2)
+        finally:
+            await pool.close()
+
+    assert _run(scenario()) == [
+        AgentStatusChanged(agent_id="mailer", status=AgentStatus.WAITING_FOR_INPUT),
+        AgentStatusChanged(agent_id="mailer", status=AgentStatus.WORKING),
+    ]
+
+
+def test_waiting_for_an_agent_whose_session_is_gone_does_nothing() -> None:
+    async def scenario() -> None:
+        pool = SessionPool(FakeRunnerFactory())
+        await pool.set_waiting("ghost", True)
+
+    _run(scenario())
+
+
+def test_a_request_is_blamed_on_the_agent_doing_the_work_not_on_the_orchestrator() -> None:
+    factory = FakeRunnerFactory({"chelo": [SubagentStarted("t1", "writer")]})
+
+    async def scenario() -> tuple[str, str]:
+        pool = SessionPool(factory)
+        try:
+            await pool.send("chelo", "delegate")
+            await _take(pool, 1)
+            return await pool.actor_for("chelo"), await pool.actor_for("mailer")
+        finally:
+            await pool.close()
+
+    assert _run(scenario()) == ("writer", "mailer")
+
+
+def test_a_session_that_ends_without_ever_finishing_a_turn_is_discarded() -> None:
+    factory = FakeRunnerFactory({"mailer": [TurnFinished(is_error=True)]}, keep_open=False)
+
+    async def scenario() -> None:
+        pool = SessionPool(factory)
+        try:
+            await pool.send("mailer", "go")
+            await _take(pool, 3)
+        finally:
+            await pool.close()
+
+    _run(scenario())
+
+    assert factory.discarded == ["mailer"]
+
+
+def test_a_session_that_did_work_before_ending_is_kept() -> None:
+    script: list[ClaudeEvent] = [AssistantText("done"), TurnFinished(is_error=False)]
+    factory = FakeRunnerFactory({"mailer": script}, keep_open=False)
+
+    async def scenario() -> None:
+        pool = SessionPool(factory)
+        try:
+            await pool.send("mailer", "go")
+            await _take(pool, 3)
+        finally:
+            await pool.close()
+
+    _run(scenario())
+
+    assert factory.discarded == []
+
+
+def test_a_snapshot_collects_what_every_open_session_is_doing() -> None:
+    async def scenario() -> list[OutgoingMessage]:
+        pool = SessionPool(FakeRunnerFactory())
+        try:
+            await pool.send("chelo", "hi")
+            await pool.send("mailer", "hi")
+            return pool.snapshot()
+        finally:
+            await pool.close()
+
+    assert sorted(_run(scenario()), key=lambda m: str(getattr(m, "agent_id", ""))) == [
+        _working("chelo"),
+        _working("mailer"),
+    ]
+
+
+def test_there_is_nothing_to_snapshot_before_any_session_opens() -> None:
+    assert SessionPool(FakeRunnerFactory()).snapshot() == []

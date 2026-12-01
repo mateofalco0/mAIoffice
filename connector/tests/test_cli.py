@@ -13,9 +13,12 @@ FAKE_CLAUDE = Path(__file__).parent / "fake_claude.py"
 NOWHERE = "ws://127.0.0.1:1"
 
 
-def _main(arguments: list[str], environ: dict[str, str] | None = None) -> tuple[int, str, str]:
+def _main(
+    arguments: list[str], environ: dict[str, str] | None = None, *, token: bool = True
+) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
-    code = main(arguments, environ or {}, out, err)
+    given = {"OFFICE_CONNECTOR_TOKEN": "tok-123"} if token else {}
+    code = main(arguments, {**given, **(environ or {})}, out, err)
     return code, out.getvalue(), err.getvalue()
 
 
@@ -105,15 +108,117 @@ def test_the_spending_cap_per_session_can_be_changed(tmp_path: Path) -> None:
                 str(FAKE_CLAUDE),
                 "--budget-usd",
                 "0.5",
+                "--permission-timeout",
+                "30",
             ]
         )
 
     assert code == 0
 
 
+@pytest.mark.parametrize("option", ["--budget-usd", "--permission-timeout"])
 @pytest.mark.parametrize("amount", ["0", "-1"])
-def test_a_spending_cap_of_zero_or_less_is_refused(amount: str) -> None:
+def test_a_cap_or_a_time_of_zero_or_less_is_refused(option: str, amount: str) -> None:
     with pytest.raises(SystemExit) as refused:
-        _main(["--server", NOWHERE, "--budget-usd", amount])
+        _main(["--server", NOWHERE, option, amount])
 
     assert refused.value.code == 2
+
+
+def test_an_unknown_orchestrator_mode_is_refused() -> None:
+    with pytest.raises(SystemExit) as refused:
+        _main(["--server", NOWHERE, "--orchestrator-mode", "root"])
+
+    assert refused.value.code == 2
+
+
+@pytest.mark.parametrize("mode", ["chat", "delegate"])
+def test_both_orchestrator_modes_are_accepted(tmp_path: Path, mode: str) -> None:
+    async def hang_up(connection: ServerConnection) -> None:
+        await connection.close()
+
+    with ThreadedServer(hang_up) as server:
+        code, _, _ = _main(
+            [
+                "--server",
+                server.url,
+                "--workdir",
+                str(tmp_path),
+                "--claude-path",
+                str(FAKE_CLAUDE),
+                "--orchestrator-mode",
+                mode,
+            ]
+        )
+
+    assert code == 0
+
+
+def test_the_folder_where_conversations_are_remembered_can_be_chosen(tmp_path: Path) -> None:
+    async def hang_up(connection: ServerConnection) -> None:
+        await connection.close()
+
+    with ThreadedServer(hang_up) as server:
+        code, _, _ = _main(
+            [
+                "--server",
+                server.url,
+                "--workdir",
+                str(tmp_path),
+                "--claude-path",
+                str(FAKE_CLAUDE),
+                "--state-dir",
+                str(tmp_path / "state"),
+            ]
+        )
+
+    assert code == 0
+
+
+def test_it_refuses_to_start_without_a_connector_token() -> None:
+    with pytest.raises(SystemExit) as refused:
+        _main(["--server", NOWHERE], token=False)
+
+    assert refused.value.code == 2
+
+
+def test_the_token_can_be_given_as_an_argument(tmp_path: Path) -> None:
+    async def hang_up(connection: ServerConnection) -> None:
+        await connection.close()
+
+    with ThreadedServer(hang_up) as server:
+        code, _, _ = _main(
+            [
+                "--server",
+                server.url,
+                "--token",
+                "tok-9",
+                "--workdir",
+                str(tmp_path),
+                "--claude-path",
+                str(FAKE_CLAUDE),
+            ],
+            token=False,
+        )
+
+    assert code == 0
+
+
+def test_a_token_the_server_does_not_accept_is_explained(tmp_path: Path) -> None:
+    async def turn_away(connection: ServerConnection) -> None:
+        await connection.close(code=4401)
+
+    with ThreadedServer(turn_away) as server:
+        code, _, err = _main(
+            ["--server", server.url, "--workdir", str(tmp_path), "--claude-path", str(FAKE_CLAUDE)]
+        )
+
+    assert code == 1
+    assert "token" in err.lower()
+
+
+def test_chelo_hands_work_to_the_agents_unless_told_to_only_chat() -> None:
+    from office_connector.cli import DEFAULT_ORCHESTRATOR_MODE
+    from office_connector.orchestrator_mode import OrchestratorMode
+
+    assert DEFAULT_ORCHESTRATOR_MODE is OrchestratorMode.DELEGATE

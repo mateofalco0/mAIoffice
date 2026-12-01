@@ -9,15 +9,23 @@ from office_connector.outgoing_message import OutgoingMessage
 
 class FakeSessions:
     def __init__(
-        self, outgoing: list[OutgoingMessage] | None = None, *, keep_open: bool = False
+        self,
+        outgoing: list[OutgoingMessage] | None = None,
+        *,
+        keep_open: bool = False,
+        snapshot: list[OutgoingMessage] | None = None,
     ) -> None:
         self._outgoing = outgoing or []
+        self._snapshot = snapshot or []
         self._keep_open = keep_open
         self.sent: list[tuple[str, str]] = []
 
     async def send(self, agent_id: str, text: str) -> list[OutgoingMessage]:
         self.sent.append((agent_id, text))
         return [AgentStatusChanged(agent_id=agent_id, status=AgentStatus.WORKING)]
+
+    def snapshot(self) -> list[OutgoingMessage]:
+        return list(self._snapshot)
 
     async def outgoing(self) -> AsyncIterator[OutgoingMessage]:
         for message in self._outgoing:

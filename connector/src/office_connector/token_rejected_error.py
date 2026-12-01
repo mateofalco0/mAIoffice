@@ -1,0 +1,2 @@
+class TokenRejectedError(Exception):
+    pass

@@ -4,6 +4,7 @@ import pytest
 from fake_agent_catalog import FakeAgentCatalog
 from fake_console import FakeConsole
 from fake_link import FakeLink
+from fake_permission_answers import FakePermissionAnswers
 from fake_sessions import FakeSessions
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status import AgentStatus
@@ -15,7 +16,7 @@ from office_protocol.session_opened import SessionOpened
 from office_connector.connector import Connector
 
 CHAT = ChatMessageSent(agent_id="chelo", text="hi").model_dump_json()
-OPENED = SessionOpened(pairing_code="secret-code").model_dump_json()
+OPENED = SessionOpened(account="ana@example.com").model_dump_json()
 TIMEOUT_SECONDS = 5
 
 
@@ -26,15 +27,17 @@ def _run(connector: Connector) -> None:
 def _connector(
     link: FakeLink, sessions: FakeSessions, console: FakeConsole | None = None
 ) -> Connector:
-    return Connector(link, sessions, console or FakeConsole(), FakeAgentCatalog())
+    return Connector(
+        link, sessions, console or FakeConsole(), FakeAgentCatalog(), FakePermissionAnswers()
+    )
 
 
-def test_it_shows_the_pairing_code_to_the_user() -> None:
+def test_it_tells_the_user_which_account_it_is_working_for() -> None:
     console = FakeConsole()
 
     _run(_connector(FakeLink([OPENED]), FakeSessions(keep_open=True), console))
 
-    assert any("secret-code" in line for line in console.lines)
+    assert any("ana@example.com" in line for line in console.lines)
 
 
 def test_a_chat_message_reaches_the_agents_session_and_its_status_is_sent_on() -> None:
@@ -82,3 +85,12 @@ def test_a_failure_is_not_swallowed() -> None:
 
     with pytest.raises(RuntimeError):
         _run(_connector(link, FakeSessions(keep_open=True)))
+
+
+def test_after_joining_it_tells_the_server_what_every_agent_is_doing_right_now() -> None:
+    working = AgentStatusChanged(agent_id="mailer", status=AgentStatus.WORKING)
+    link = FakeLink([OPENED])
+
+    _run(_connector(link, FakeSessions(keep_open=True, snapshot=[working])))
+
+    assert [parse_message(raw) for raw in link.sent] == [working]

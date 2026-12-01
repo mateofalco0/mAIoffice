@@ -4,6 +4,8 @@ import pytest
 
 from office_connector.claude_events.assistant_text import AssistantText
 from office_connector.claude_events.parse_claude_line import parse_claude_line
+from office_connector.claude_events.subagent_finished import SubagentFinished
+from office_connector.claude_events.subagent_started import SubagentStarted
 from office_connector.claude_events.thinking import Thinking
 from office_connector.claude_events.tool_use import ToolUse
 from office_connector.claude_events.turn_finished import TurnFinished
@@ -87,5 +89,76 @@ def test_a_result_carries_what_the_session_has_cost_so_far() -> None:
 @pytest.mark.parametrize("cost", [None, "free", True])
 def test_a_result_without_a_usable_cost_has_none(cost: object) -> None:
     line = json.dumps({"type": "result", "is_error": False, "total_cost_usd": cost})
+
+    assert parse_claude_line(line) == [TurnFinished(is_error=False)]
+
+
+def test_a_delegation_names_the_agent_that_was_handed_the_work() -> None:
+    line = json.dumps(
+        {
+            "type": "system",
+            "subtype": "task_started",
+            "tool_use_id": "t1",
+            "subagent_type": "writer",
+        }
+    )
+
+    assert parse_claude_line(line) == [SubagentStarted(tool_use_id="t1", agent_name="writer")]
+
+
+def test_a_finished_delegation_is_tied_to_the_call_that_started_it() -> None:
+    line = json.dumps(
+        {
+            "type": "system",
+            "subtype": "task_notification",
+            "tool_use_id": "t1",
+            "status": "completed",
+        }
+    )
+
+    assert parse_claude_line(line) == [SubagentFinished(tool_use_id="t1")]
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"type": "system", "subtype": "task_started", "tool_use_id": "t1"},
+        {"type": "system", "subtype": "task_started", "subagent_type": "writer"},
+        {"type": "system", "subtype": "task_started", "tool_use_id": "t1", "subagent_type": ""},
+        {"type": "system", "subtype": "task_notification", "status": "completed"},
+        {"type": "system", "subtype": "task_updated", "tool_use_id": "t1"},
+    ],
+)
+def test_a_task_without_what_is_needed_to_follow_it_is_ignored(event: dict[str, object]) -> None:
+    assert parse_claude_line(json.dumps(event)) == []
+
+
+def test_a_failed_result_carries_what_claude_says_went_wrong() -> None:
+    line = json.dumps(
+        {"type": "result", "is_error": True, "errors": ["No conversation found", "Try again"]}
+    )
+
+    assert parse_claude_line(line) == [
+        TurnFinished(is_error=True, error_detail="No conversation found; Try again")
+    ]
+
+
+def test_a_failed_result_can_carry_its_explanation_as_text() -> None:
+    line = json.dumps({"type": "result", "is_error": True, "result": "You've hit your limit"})
+
+    assert parse_claude_line(line) == [
+        TurnFinished(is_error=True, error_detail="You've hit your limit")
+    ]
+
+
+@pytest.mark.parametrize("extra", [{}, {"errors": []}, {"errors": [5]}, {"result": "  "}])
+def test_a_failed_result_with_nothing_to_say_has_no_detail(extra: dict[str, object]) -> None:
+    line = json.dumps({"type": "result", "is_error": True, **extra})
+
+    assert parse_claude_line(line) == [TurnFinished(is_error=True)]
+
+
+def test_a_result_that_worked_has_no_error_detail() -> None:
+    line = json.dumps({"type": "result", "is_error": False, "result": "all good"})
 
     assert parse_claude_line(line) == [TurnFinished(is_error=False)]

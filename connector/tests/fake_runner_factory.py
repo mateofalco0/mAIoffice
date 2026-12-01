@@ -13,6 +13,10 @@ class FakeRunnerFactory:
         self._keep_open = keep_open
         self.started: list[str] = []
         self.runners: list[FakeClaudeRunner] = []
+        self.discarded: list[str] = []
+
+    async def discard(self, agent_id: str) -> None:
+        self.discarded.append(agent_id)
 
     async def start(self, agent_id: str) -> FakeClaudeRunner:
         self.started.append(agent_id)

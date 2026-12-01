@@ -1,6 +1,7 @@
 import asyncio
 
 from fake_agent_catalog import FakeAgentCatalog
+from fake_permission_answers import FakePermissionAnswers
 from fake_sessions import FakeSessions
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_created import AgentCreated
@@ -12,6 +13,7 @@ from office_protocol.agent_summary import AgentSummary
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.permission_answered import PermissionAnswered
 from office_protocol.session_opened import SessionOpened
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
@@ -20,7 +22,7 @@ from office_connector.message_router import MessageRouter
 
 def _router(catalog: FakeAgentCatalog | None = None) -> tuple[MessageRouter, FakeSessions]:
     sessions = FakeSessions()
-    return MessageRouter(sessions, catalog or FakeAgentCatalog()), sessions
+    return MessageRouter(sessions, catalog or FakeAgentCatalog(), FakePermissionAnswers()), sessions
 
 
 def test_a_message_for_chelo_goes_to_chelos_session() -> None:
@@ -112,6 +114,16 @@ def test_the_agent_list_is_sent_when_asked_for() -> None:
 def test_messages_that_are_not_for_the_connector_are_ignored() -> None:
     router, sessions = _router()
 
-    assert asyncio.run(router.handle(SessionOpened(pairing_code="abc"))) == []
+    assert asyncio.run(router.handle(SessionOpened(account="ana@example.com"))) == []
     assert asyncio.run(router.handle(AgentReplied(agent_id="chelo", text="x"))) == []
     assert sessions.sent == []
+
+
+def test_the_users_answer_to_a_permission_goes_to_the_permission_broker() -> None:
+    answers = FakePermissionAnswers()
+    router = MessageRouter(FakeSessions(), FakeAgentCatalog(), answers)
+
+    outgoing = asyncio.run(router.handle(PermissionAnswered(request_id="r-1", allowed=True)))
+
+    assert answers.answered == [("r-1", True)]
+    assert outgoing == []

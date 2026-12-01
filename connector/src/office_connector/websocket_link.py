@@ -12,8 +12,10 @@ class WebSocketLink:
 
     @classmethod
     @asynccontextmanager
-    async def connect(cls, url: str) -> AsyncIterator[Self]:
-        async with open_websocket(url) as connection:
+    async def connect(cls, url: str, token: str) -> AsyncIterator[Self]:
+        # The token goes in a header: an address ends up in logs, and a token must not.
+        headers = {"Authorization": f"Bearer {token}"}
+        async with open_websocket(url, additional_headers=headers) as connection:
             yield cls(connection)
 
     async def messages(self) -> AsyncIterator[str]:

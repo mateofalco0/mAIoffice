@@ -3,6 +3,7 @@ import contextlib
 from collections.abc import AsyncIterator
 
 from office_connector.agent_session import AgentSession
+from office_connector.claude_events.turn_finished import TurnFinished
 from office_connector.claude_runner import ClaudeRunner
 from office_connector.event_translator import EventTranslator
 from office_connector.outgoing_message import OutgoingMessage
@@ -22,6 +23,30 @@ class SessionPool:
         started = session.translator.begin_turn()
         await session.runner.send(text)
         return started
+
+    async def publish(self, message: OutgoingMessage) -> None:
+        await self._outgoing.put(message)
+
+    async def actor_for(self, agent_id: str) -> str:
+        session = self._sessions.get(agent_id)
+        delegate = session.translator.active_delegate() if session is not None else None
+        return delegate or agent_id
+
+    async def set_waiting(self, agent_id: str, waiting: bool) -> None:
+        session = self._sessions.get(agent_id)
+        # The session may have ended while the user was deciding, and then there is nothing to flip.
+        if session is None:
+            return
+        changes = session.translator.wait_for_user() if waiting else session.translator.resume()
+        for message in changes:
+            await self._outgoing.put(message)
+
+    def snapshot(self) -> list[OutgoingMessage]:
+        return [
+            message
+            for session in self._sessions.values()
+            for message in session.translator.snapshot()
+        ]
 
     async def outgoing(self) -> AsyncIterator[OutgoingMessage]:
         while True:
@@ -46,11 +71,17 @@ class SessionPool:
         return session
 
     async def _pump(self, agent_id: str, runner: ClaudeRunner, translator: EventTranslator) -> None:
+        finished_a_turn = False
         async for event in runner.events():
+            if isinstance(event, TurnFinished) and not event.is_error:
+                finished_a_turn = True
             for message in translator.translate(event):
                 await self._outgoing.put(message)
         # The process is gone, so the session is forgotten and the next message starts a new one.
         self._sessions.pop(agent_id, None)
         await runner.close()
+        # A conversation that never got going cannot be resumed, so it is not remembered.
+        if not finished_a_turn:
+            await self._factory.discard(agent_id)
         for message in translator.end_session():
             await self._outgoing.put(message)

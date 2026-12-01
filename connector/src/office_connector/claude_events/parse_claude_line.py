@@ -2,6 +2,8 @@ import json
 
 from office_connector.claude_events.assistant_text import AssistantText
 from office_connector.claude_events.claude_event import ClaudeEvent
+from office_connector.claude_events.subagent_finished import SubagentFinished
+from office_connector.claude_events.subagent_started import SubagentStarted
 from office_connector.claude_events.thinking import Thinking
 from office_connector.claude_events.tool_use import ToolUse
 from office_connector.claude_events.turn_finished import TurnFinished
@@ -16,15 +18,48 @@ def parse_claude_line(line: str) -> list[ClaudeEvent]:
     if not isinstance(parsed, dict):
         return []
     kind = parsed.get("type")
+    if kind == "system":
+        return _system_events(parsed)
     if kind == "result":
         return [
             TurnFinished(
                 is_error=parsed.get("is_error") is True,
                 total_cost_usd=_cost(parsed.get("total_cost_usd")),
+                error_detail=_error_detail(parsed) if parsed.get("is_error") is True else None,
             )
         ]
     if kind == "assistant":
         return _assistant_events(parsed)
+    return []
+
+
+def _error_detail(result: dict[str, object]) -> str | None:
+    errors = result.get("errors")
+    if isinstance(errors, list):
+        texts = [error for error in errors if isinstance(error, str) and error.strip()]
+        if texts:
+            return "; ".join(texts)
+    explanation = result.get("result")
+    if isinstance(explanation, str) and explanation.strip():
+        return explanation
+    return None
+
+
+def _system_events(event: dict[str, object]) -> list[ClaudeEvent]:
+    # Only the tasks that hand work to an agent matter: they are what makes a character move.
+    tool_use_id = event.get("tool_use_id")
+    if not isinstance(tool_use_id, str) or not tool_use_id:
+        return []
+    subtype = event.get("subtype")
+    if subtype == "task_started":
+        agent_name = event.get("subagent_type")
+        return (
+            [SubagentStarted(tool_use_id, agent_name)]
+            if isinstance(agent_name, str) and agent_name
+            else []
+        )
+    if subtype == "task_notification":
+        return [SubagentFinished(tool_use_id)]
     return []
 
 

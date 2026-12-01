@@ -6,9 +6,9 @@ from office_connector.stream_console import StreamConsole
 def test_it_writes_each_line_to_the_stream() -> None:
     stream = io.StringIO()
 
-    StreamConsole(stream).show("Pairing code: abc")
+    StreamConsole(stream).show("Connected as ana@example.com.")
 
-    assert stream.getvalue() == "Pairing code: abc\n"
+    assert stream.getvalue() == "Connected as ana@example.com.\n"
 
 
 class _CountingStream(io.StringIO):
@@ -21,6 +21,6 @@ class _CountingStream(io.StringIO):
 def test_every_line_is_delivered_at_once_even_when_the_output_is_not_a_terminal() -> None:
     stream = _CountingStream()
 
-    StreamConsole(stream).show("Pairing code: abc")
+    StreamConsole(stream).show("Connected as ana@example.com.")
 
     assert stream.flushes == 1

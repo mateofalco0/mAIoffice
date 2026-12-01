@@ -10,6 +10,7 @@ from office_connector.agent_sessions import AgentSessions
 from office_connector.console import Console
 from office_connector.message_router import MessageRouter
 from office_connector.outgoing_message import OutgoingMessage
+from office_connector.permission_answers import PermissionAnswers
 from office_connector.server_link import ServerLink
 
 UNREADABLE_MESSAGE_NOTICE = "Ignored a message from the server that it could not understand."
@@ -17,12 +18,17 @@ UNREADABLE_MESSAGE_NOTICE = "Ignored a message from the server that it could not
 
 class Connector:
     def __init__(
-        self, link: ServerLink, sessions: AgentSessions, console: Console, catalog: AgentCatalog
+        self,
+        link: ServerLink,
+        sessions: AgentSessions,
+        console: Console,
+        catalog: AgentCatalog,
+        permissions: PermissionAnswers,
     ) -> None:
         self._link = link
         self._sessions = sessions
         self._console = console
-        self._router = MessageRouter(sessions, catalog)
+        self._router = MessageRouter(sessions, catalog, permissions)
 
     async def run(self) -> None:
         pumps = [
@@ -47,9 +53,9 @@ class Connector:
                 self._console.show(UNREADABLE_MESSAGE_NOTICE)
                 continue
             if isinstance(message, SessionOpened):
-                code = message.pairing_code
-                self._console.show(f"Pairing code: {code}")
-                self._console.show(f"Open the Office web app with ?code={code}")
+                self._console.show(f"Connected as {message.account}.")
+                # A server that just took us in may have missed changes made while it was away.
+                await self._send_all(self._sessions.snapshot())
                 continue
             await self._send_all(await self._router.handle(message))
 

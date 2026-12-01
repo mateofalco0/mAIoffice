@@ -1,0 +1,9 @@
+from typing import Protocol
+
+
+class SessionLedger(Protocol):
+    def lookup(self, agent_id: str) -> str | None: ...
+
+    def remember(self, agent_id: str, session_id: str) -> None: ...
+
+    def forget(self, agent_id: str) -> None: ...

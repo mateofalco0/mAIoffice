@@ -1,9 +1,25 @@
-from office_connector.chelo_prompt import CHELO_PROMPT
+from office_connector.chelo_prompt import chelo_prompt
 from office_connector.claude_command import build_claude_command
+from office_connector.orchestrator_mode import OrchestratorMode
+from office_connector.session_start import SessionStart
+
+NEW = SessionStart("11111111-1111-1111-1111-111111111111", resume=False)
+
+
+def _command(
+    agent: str | None = None,
+    *,
+    path: str = "claude",
+    budget: float = 1.0,
+    config: str = "{}",
+    mode: OrchestratorMode = OrchestratorMode.CHAT,
+    session: SessionStart = NEW,
+) -> list[str]:
+    return build_claude_command(path, agent, budget, config, mode, session)
 
 
 def test_it_runs_the_given_executable_in_streaming_mode() -> None:
-    command = build_claude_command("/bin/claude", agent=None, budget_usd=1.0)
+    command = _command(path="/bin/claude")
 
     assert command[0] == "/bin/claude"
     assert "-p" in command
@@ -13,21 +29,23 @@ def test_it_runs_the_given_executable_in_streaming_mode() -> None:
 
 
 def test_chelo_can_only_talk_because_every_tool_is_off() -> None:
-    command = build_claude_command("claude", agent=None, budget_usd=1.0)
+    command = _command()
 
     assert command[command.index("--tools") + 1] == ""
     assert "--agent" not in command
 
 
 def test_chelo_is_told_who_it_is() -> None:
-    command = build_claude_command("claude", agent=None, budget_usd=1.0)
+    command = _command()
 
-    assert command[command.index("--append-system-prompt") + 1] == CHELO_PROMPT
-    assert "chelo" in CHELO_PROMPT.lower()
+    assert command[command.index("--append-system-prompt") + 1] == chelo_prompt(
+        OrchestratorMode.CHAT
+    )
+    assert "chelo" in chelo_prompt(OrchestratorMode.CHAT).lower()
 
 
 def test_an_agent_the_user_made_runs_as_that_agent_with_the_tools_its_file_gives_it() -> None:
-    command = build_claude_command("claude", agent="mailer", budget_usd=1.0)
+    command = _command("mailer")
 
     assert command[command.index("--agent") + 1] == "mailer"
     assert "--tools" not in command
@@ -35,8 +53,50 @@ def test_an_agent_the_user_made_runs_as_that_agent_with_the_tools_its_file_gives
 
 
 def test_every_session_has_a_spending_cap() -> None:
-    chelo = build_claude_command("claude", agent=None, budget_usd=1.5)
-    mailer = build_claude_command("claude", agent="mailer", budget_usd=0.25)
+    chelo = _command(budget=1.5)
+    mailer = _command("mailer", budget=0.25)
 
     assert chelo[chelo.index("--max-budget-usd") + 1] == "1.5"
     assert mailer[mailer.index("--max-budget-usd") + 1] == "0.25"
+
+
+def test_every_session_asks_the_user_through_the_office_approval_tool() -> None:
+    command = _command("mailer", config="CFG")
+
+    assert command[command.index("--mcp-config") + 1] == "CFG"
+    assert command[command.index("--permission-prompt-tool") + 1] == "mcp__office__approve"
+
+
+def test_in_delegate_mode_chelo_keeps_the_default_tools_so_its_agents_can_use_theirs() -> None:
+    command = _command(mode=OrchestratorMode.DELEGATE)
+
+    assert "--tools" not in command
+    assert command[command.index("--append-system-prompt") + 1] == chelo_prompt(
+        OrchestratorMode.DELEGATE
+    )
+
+
+def test_the_two_modes_tell_chelo_different_things() -> None:
+    assert "Agent tool" in chelo_prompt(OrchestratorMode.DELEGATE)
+    assert "no tools" in chelo_prompt(OrchestratorMode.CHAT)
+
+
+def test_a_created_agent_ignores_the_orchestrator_mode() -> None:
+    chat = _command("mailer", mode=OrchestratorMode.CHAT)
+    delegate = _command("mailer", mode=OrchestratorMode.DELEGATE)
+
+    assert chat == delegate
+
+
+def test_a_new_session_is_started_under_the_id_that_will_be_remembered() -> None:
+    command = _command("mailer")
+
+    assert command[command.index("--session-id") + 1] == NEW.session_id
+    assert "--resume" not in command
+
+
+def test_a_remembered_session_is_picked_up_where_it_was_left() -> None:
+    command = _command("mailer", session=SessionStart(NEW.session_id, resume=True))
+
+    assert command[command.index("--resume") + 1] == NEW.session_id
+    assert "--session-id" not in command

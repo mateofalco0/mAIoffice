@@ -4,6 +4,8 @@ from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.agent_usage_reported import AgentUsageReported
 
 from office_connector.claude_events.assistant_text import AssistantText
+from office_connector.claude_events.subagent_finished import SubagentFinished
+from office_connector.claude_events.subagent_started import SubagentStarted
 from office_connector.claude_events.thinking import Thinking
 from office_connector.claude_events.tool_use import ToolUse
 from office_connector.claude_events.turn_finished import TurnFinished
@@ -125,3 +127,116 @@ def test_a_session_that_ends_while_idle_only_tells_the_user() -> None:
     [notice] = EventTranslator("mailer").end_session()
 
     assert isinstance(notice, AgentReplied)
+
+
+def test_waiting_for_the_user_is_reported_once() -> None:
+    translator = EventTranslator("mailer")
+    translator.begin_turn()
+
+    assert translator.wait_for_user() == [
+        AgentStatusChanged(agent_id="mailer", status=AgentStatus.WAITING_FOR_INPUT)
+    ]
+    assert translator.wait_for_user() == []
+
+
+def test_resuming_after_an_answer_goes_back_to_working() -> None:
+    translator = EventTranslator("mailer")
+    translator.begin_turn()
+    translator.wait_for_user()
+
+    assert translator.resume() == [
+        AgentStatusChanged(agent_id="mailer", status=AgentStatus.WORKING)
+    ]
+
+
+def _status(agent_id: str, status: AgentStatus) -> AgentStatusChanged:
+    return AgentStatusChanged(agent_id=agent_id, status=status)
+
+
+def test_handing_work_to_an_agent_makes_it_work_alongside_the_orchestrator() -> None:
+    translator = EventTranslator("chelo")
+
+    assert translator.translate(SubagentStarted("t1", "writer")) == [
+        _status("chelo", AgentStatus.WORKING),
+        _status("writer", AgentStatus.WORKING),
+    ]
+
+
+def test_the_agent_goes_idle_when_its_work_comes_back() -> None:
+    translator = EventTranslator("chelo")
+    translator.translate(SubagentStarted("t1", "writer"))
+
+    assert translator.translate(SubagentFinished("t1")) == [_status("writer", AgentStatus.IDLE)]
+
+
+def test_the_end_of_a_task_nobody_started_is_ignored() -> None:
+    assert EventTranslator("chelo").translate(SubagentFinished("unknown")) == []
+
+
+def test_the_single_agent_doing_the_work_is_the_one_who_is_blamed_for_a_request() -> None:
+    translator = EventTranslator("chelo")
+    assert translator.active_delegate() is None
+
+    translator.translate(SubagentStarted("t1", "writer"))
+
+    assert translator.active_delegate() == "writer"
+
+
+def test_with_two_agents_working_nobody_in_particular_is_blamed() -> None:
+    translator = EventTranslator("chelo")
+    translator.translate(SubagentStarted("t1", "writer"))
+    translator.translate(SubagentStarted("t2", "mailer"))
+
+    assert translator.active_delegate() is None
+
+
+def test_waiting_for_the_user_also_marks_the_agent_that_is_asking() -> None:
+    translator = EventTranslator("chelo")
+    translator.translate(SubagentStarted("t1", "writer"))
+
+    assert translator.wait_for_user() == [
+        _status("chelo", AgentStatus.WAITING_FOR_INPUT),
+        _status("writer", AgentStatus.WAITING_FOR_INPUT),
+    ]
+    assert translator.resume() == [
+        _status("chelo", AgentStatus.WORKING),
+        _status("writer", AgentStatus.WORKING),
+    ]
+
+
+def test_a_session_that_ends_leaves_no_agent_working() -> None:
+    translator = EventTranslator("chelo")
+    translator.translate(SubagentStarted("t1", "writer"))
+
+    messages = translator.end_session()
+
+    assert _status("writer", AgentStatus.IDLE) in messages
+    assert translator.active_delegate() is None
+
+
+def test_a_silent_failure_says_what_claude_reported() -> None:
+    translator = EventTranslator("mailer")
+    translator.begin_turn()
+
+    [reply, _] = translator.translate(
+        TurnFinished(is_error=True, error_detail="No conversation found with session ID: x")
+    )
+
+    assert isinstance(reply, AgentReplied)
+    assert reply.text == "Claude Code reported an error: No conversation found with session ID: x"
+
+
+def test_a_snapshot_says_what_every_agent_in_the_session_is_doing() -> None:
+    translator = EventTranslator("chelo")
+    translator.translate(SubagentStarted("t1", "writer"))
+
+    snapshot = translator.snapshot()
+
+    assert sorted(snapshot, key=lambda m: m.agent_id) == [
+        _status("chelo", AgentStatus.WORKING),
+        _status("writer", AgentStatus.WORKING),
+    ]
+
+
+def test_a_snapshot_of_a_session_where_nothing_happened_is_empty() -> None:
+    assert EventTranslator("chelo").snapshot() == []
