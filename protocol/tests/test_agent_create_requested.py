@@ -1,0 +1,49 @@
+import pytest
+from pydantic import ValidationError
+
+from office_protocol.agent_create_requested import AgentCreateRequested
+
+
+def _valid_fields() -> dict[str, object]:
+    return {
+        "name": "code-reviewer",
+        "description": "Reviews pull requests",
+        "tools": ["Read", "Grep"],
+        "model": "claude-sonnet-5-5",
+        "instructions": "You review code and report problems.",
+    }
+
+
+def test_builds_with_the_message_type_filled_in() -> None:
+    message = AgentCreateRequested.model_validate(_valid_fields())
+
+    assert message.type == "agent_create_requested"
+    assert message.tools == ("Read", "Grep")
+
+
+def test_tools_default_to_none_listed() -> None:
+    fields = _valid_fields()
+    del fields["tools"]
+
+    message = AgentCreateRequested.model_validate(fields)
+
+    assert message.tools == ()
+
+
+@pytest.mark.parametrize(
+    "bad_name", ["Code-Reviewer", "code reviewer", "-reviewer", "reviewer-", "code--reviewer", ""]
+)
+def test_rejects_a_name_that_is_not_lowercase_words_joined_by_hyphens(bad_name: str) -> None:
+    with pytest.raises(ValidationError):
+        AgentCreateRequested.model_validate({**_valid_fields(), "name": bad_name})
+
+
+@pytest.mark.parametrize("field", ["description", "model", "instructions"])
+def test_rejects_blank_required_text(field: str) -> None:
+    with pytest.raises(ValidationError):
+        AgentCreateRequested.model_validate({**_valid_fields(), field: "   "})
+
+
+def test_rejects_a_blank_tool_name() -> None:
+    with pytest.raises(ValidationError):
+        AgentCreateRequested.model_validate({**_valid_fields(), "tools": ["Read", " "]})
