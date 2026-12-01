@@ -7,6 +7,9 @@ dependencies = [
     "pydantic>=2.14.4",
 ]
 
+[tool.uv]
+package = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from office_protocol.agent_create_requested import AgentCreateRequested
+from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status import AgentStatus
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.chat_message_sent import ChatMessageSent
@@ -59,3 +60,9 @@ def test_parses_a_session_opened_notice() -> None:
     raw = '{"type": "session_opened", "pairing_code": "abc123"}'
 
     assert parse_message(raw) == SessionOpened(pairing_code="abc123")
+
+
+def test_parses_an_agent_reply() -> None:
+    raw = '{"type": "agent_replied", "agent_id": "chelo", "text": "done"}'
+
+    assert parse_message(raw) == AgentReplied(agent_id="chelo", text="done")

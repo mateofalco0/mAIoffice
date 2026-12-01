@@ -1,13 +1,18 @@
 import json
+import runpy
+import sys
 from pathlib import Path
 
-from office_protocol.export_schema import render_schema, write_schema
+import pytest
+
+from office_protocol.export_schema import main, render_schema, write_schema
 
 MESSAGE_TYPES = {
     "agent_status_changed",
     "chat_message_sent",
     "agent_create_requested",
     "session_opened",
+    "agent_replied",
 }
 
 
@@ -32,3 +37,40 @@ def test_writes_the_schema_to_the_given_file(tmp_path: Path) -> None:
     write_schema(destination)
 
     assert destination.read_text(encoding="utf-8") == render_schema()
+
+
+def test_the_command_writes_the_schema_where_it_is_told(tmp_path: Path) -> None:
+    destination = tmp_path / "messages.schema.json"
+
+    assert main([str(destination)]) == 0
+
+    assert destination.read_text(encoding="utf-8") == render_schema()
+
+
+def test_the_command_needs_a_destination() -> None:
+    with pytest.raises(SystemExit) as refused:
+        main([])
+
+    assert refused.value.code == 2
+
+
+def test_running_the_package_as_a_program_writes_the_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "messages.schema.json"
+    monkeypatch.setattr(sys, "argv", ["office_protocol", str(destination)])
+
+    with pytest.raises(SystemExit) as finished:
+        runpy.run_module("office_protocol", run_name="__main__")
+
+    assert finished.value.code == 0
+    assert destination.exists()
+
+
+def test_every_message_requires_its_type_field() -> None:
+    definitions = json.loads(render_schema())["$defs"]
+    messages = [definition for definition in definitions.values() if "properties" in definition]
+
+    assert len(messages) == len(MESSAGE_TYPES)
+    for message in messages:
+        assert "type" in message["required"]

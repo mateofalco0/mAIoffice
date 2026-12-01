@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from office_protocol.agent_create_requested import AgentCreateRequested
+from office_protocol.orchestrator import ORCHESTRATOR_NAME
 
 
 def _valid_fields() -> dict[str, object]:
@@ -47,3 +48,8 @@ def test_rejects_blank_required_text(field: str) -> None:
 def test_rejects_a_blank_tool_name() -> None:
     with pytest.raises(ValidationError):
         AgentCreateRequested.model_validate({**_valid_fields(), "tools": ["Read", " "]})
+
+
+def test_rejects_the_reserved_orchestrator_name() -> None:
+    with pytest.raises(ValidationError):
+        AgentCreateRequested.model_validate({**_valid_fields(), "name": ORCHESTRATOR_NAME})
