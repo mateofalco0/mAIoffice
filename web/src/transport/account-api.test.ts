@@ -27,7 +27,7 @@ describe("AccountApi", () => {
   it("asks who is signed in, with the cookie", async () => {
     const { api: accounts, fetcher } = api(reply(200, { email: "ana@example.com" }));
 
-    expect(await accounts.me()).toEqual({ email: "ana@example.com" });
+    expect(await accounts.me()).toEqual({ email: "ana@example.com", local: false });
     expect(fetcher).toHaveBeenCalledWith("http://server:8000/api/me", expect.objectContaining({ credentials: "include" }));
   });
 
@@ -38,7 +38,7 @@ describe("AccountApi", () => {
   it.each(["register", "login"] as const)("sends the credentials to %s as JSON", async (action) => {
     const { api: accounts, fetcher } = api(reply(200, { email: "ana@example.com" }));
 
-    expect(await accounts[action]("ana@example.com", "a good password")).toEqual({ email: "ana@example.com" });
+    expect(await accounts[action]("ana@example.com", "a good password")).toEqual({ email: "ana@example.com", local: false });
 
     const [url, options] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`http://server:8000/api/${action}`);
@@ -106,10 +106,22 @@ describe("AccountApi", () => {
     const browserFetch = vi.fn(() => Promise.resolve(reply(200, { email: "ana@example.com" })));
     vi.stubGlobal("fetch", browserFetch);
     try {
-      expect(await new AccountApi("ws://server").me()).toEqual({ email: "ana@example.com" });
+      expect(await new AccountApi("ws://server").me()).toEqual({ email: "ana@example.com", local: false });
       expect(browserFetch).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it.each([
+    [{ email: "local@office.local", local: true }, true],
+    [{ email: "ana@example.com", local: false }, false],
+    [{ email: "ana@example.com" }, false],
+  ])("reads whether the office is local from %j", async (body, local) => {
+    expect((await api(reply(200, body)).api.me())?.local).toBe(local);
+  });
+
+  it("does not trust a connector token answer that is not an object", async () => {
+    await expect(api(reply(201, "just text")).api.createConnectorToken()).rejects.toBeInstanceOf(AccountError);
   });
 });

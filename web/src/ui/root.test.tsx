@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AccountError } from "../domain/account-error";
-import { ANA, fakeGateway } from "../test-support/fake-gateway";
+import { ANA, LOCAL, fakeGateway } from "../test-support/fake-gateway";
 import { FakeSocket } from "../test-support/fake-socket";
 import { Root } from "./root";
 
@@ -163,5 +163,19 @@ describe("Root", () => {
     await pending.catch(() => undefined);
 
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows no account menu when the office runs on this computer for one person", async () => {
+    mount(fakeGateway({ me: () => Promise.resolve(LOCAL) }));
+
+    expect(await screen.findByRole("button", { name: "chelo" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connector token" })).toBeNull();
+  });
+
+  it("still shows the account menu to a person who signed up", async () => {
+    mount(fakeGateway({ me: () => Promise.resolve(ANA) }));
+
+    expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
   });
 });

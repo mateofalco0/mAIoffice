@@ -87,14 +87,17 @@ export function Root({ serverUrl, gateway, socketFactory }: RootProps) {
         setSession(signedOut(SESSION_ENDED));
       }}
       account={
-        <AccountMenu
-          email={session.account.email}
-          serverUrl={serverUrl}
-          onSignOut={() => {
-            void signOut();
-          }}
-          createConnectorToken={() => gateway.createConnectorToken()}
-        />
+        // On your own computer there is no account to manage, so there is no menu.
+        session.account.local ? null : (
+          <AccountMenu
+            email={session.account.email}
+            serverUrl={serverUrl}
+            onSignOut={() => {
+              void signOut();
+            }}
+            createConnectorToken={() => gateway.createConnectorToken()}
+          />
+        )
       }
     />
   );

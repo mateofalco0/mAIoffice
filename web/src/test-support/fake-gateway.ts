@@ -1,7 +1,8 @@
 import { vi, type Mock } from "vitest";
 import type { Account, AccountGateway } from "../domain/account-gateway";
 
-export const ANA: Account = { email: "ana@example.com" };
+export const ANA: Account = { email: "ana@example.com", local: false };
+export const LOCAL: Account = { email: "local@office.local", local: true };
 
 type FakeGateway = {
   [Method in keyof AccountGateway]: Mock<AccountGateway[Method]>;

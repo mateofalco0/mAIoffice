@@ -26,6 +26,12 @@ async function refusal(response: Response): Promise<AccountError> {
   return new AccountError(NO_REASON, response.status);
 }
 
+async function readBody(response: Response): Promise<Record<string, unknown>> {
+  const body: unknown = await response.json();
+  if (!isRecord(body)) throw new AccountError(UNEXPECTED_ANSWER, response.status);
+  return body;
+}
+
 async function readText(response: Response, field: string): Promise<string> {
   const body: unknown = await response.json();
   const value = isRecord(body) ? body[field] : undefined;
@@ -78,7 +84,9 @@ export class AccountApi implements AccountGateway {
 
   private async accountFrom(response: Response): Promise<Account> {
     await this.expectOk(response);
-    return { email: await readText(response, "email") };
+    const body = await readBody(response);
+    if (typeof body.email !== "string") throw new AccountError(UNEXPECTED_ANSWER, response.status);
+    return { email: body.email, local: body.local === true };
   }
 
   private async expectOk(response: Response): Promise<void> {
