@@ -13,6 +13,7 @@ from office_server.app import (
 )
 
 CHAT = json.dumps({"type": "chat_message_sent", "agent_id": "orchestrator", "text": "hi"})
+REPLY = json.dumps({"type": "agent_replied", "agent_id": "chelo", "text": "done"})
 STATUS = json.dumps({"type": "agent_status_changed", "agent_id": "builder", "status": "working"})
 
 
@@ -84,3 +85,12 @@ def test_the_code_stops_working_once_the_connector_leaves() -> None:
 
     with client.websocket_connect(f"/ws/browser/{code}") as browser:
         assert _close_code_after_receiving(browser) == UNKNOWN_SESSION_CLOSE_CODE
+
+
+def test_a_reply_from_the_connector_shows_up_in_the_browser() -> None:
+    client = TestClient(create_app())
+    with client.websocket_connect("/ws/connector") as connector:
+        code = _pairing_code(connector)
+        with client.websocket_connect(f"/ws/browser/{code}") as browser:
+            connector.send_text(REPLY)
+            assert json.loads(browser.receive_text())["text"] == "done"

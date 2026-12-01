@@ -6,8 +6,11 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.165.0",
     "office-protocol",
-    "uvicorn>=0.55.0",
+    "uvicorn[standard]>=0.55.0",
 ]
+
+[tool.uv]
+package = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

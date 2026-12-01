@@ -24,6 +24,7 @@ CREATE = json.dumps(
     }
 )
 SESSION_OPENED = json.dumps({"type": "session_opened", "pairing_code": "abc"})
+REPLY = json.dumps({"type": "agent_replied", "agent_id": "chelo", "text": "done"})
 
 
 def _paired_relay() -> tuple[Relay, str, FakePeer, FakePeer]:
@@ -88,6 +89,7 @@ def test_text_that_is_not_a_valid_message_is_rejected() -> None:
         (Side.CONNECTOR, CHAT),
         (Side.CONNECTOR, CREATE),
         (Side.BROWSER, SESSION_OPENED),
+        (Side.BROWSER, REPLY),
         (Side.CONNECTOR, SESSION_OPENED),
     ],
 )
@@ -98,3 +100,12 @@ def test_a_side_cannot_send_what_only_the_other_side_may_send(sender: Side, raw:
         asyncio.run(relay.forward(code, sender, raw))
 
     assert connector.sent == [] and browser.sent == []
+
+
+def test_an_agent_reply_from_the_connector_reaches_the_browser() -> None:
+    relay, code, connector, browser = _paired_relay()
+
+    asyncio.run(relay.forward(code, Side.CONNECTOR, REPLY))
+
+    assert json.loads(browser.sent[0])["text"] == "done"
+    assert connector.sent == []

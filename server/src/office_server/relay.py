@@ -1,4 +1,5 @@
 from office_protocol.agent_create_requested import AgentCreateRequested
+from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.chat_message_sent import ChatMessageSent
 from office_protocol.message import parse_message
@@ -11,7 +12,7 @@ from office_server.side import Side
 # The server alone sends session_opened, so neither side is allowed to.
 _ALLOWED_FROM: dict[Side, tuple[type[BaseModel], ...]] = {
     Side.BROWSER: (ChatMessageSent, AgentCreateRequested),
-    Side.CONNECTOR: (AgentStatusChanged,),
+    Side.CONNECTOR: (AgentStatusChanged, AgentReplied),
 }
 
 
