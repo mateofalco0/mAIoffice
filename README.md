@@ -99,6 +99,14 @@ The page says when the connector is online.
 
 - **Create agents** with a name, description, model, tools, turn limit and instructions. An agent
   is a file in `~/.claude/agents`, the format Claude Code already reads.
+- **Create a sector** with one click: a template makes a whole team at once. The development team is a
+  lead, a builder and a reviewer, and the lead repeats build and review, up to 3 rounds, until the
+  reviewer passes it. There is also an inbox and a documents desk, which need Gmail or Google Drive
+  connected in claude.ai.
+- **Dismiss an agent**: deletes its file for good, ends its session and takes it out of the office.
+  The page asks twice first, and chelo cannot be dismissed.
+- **Start a new conversation** with any agent: ends its session so the next message begins with an
+  empty context. The agent itself stays as it was.
 - **Approve or deny** every action that needs permission. The agent waits with an exclamation mark
   over its head until you answer. No answer in two minutes counts as a no.
 - **Delegate**: chelo hands work to your agents, and the one doing the work is the one that moves.
