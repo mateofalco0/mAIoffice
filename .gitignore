@@ -7,3 +7,8 @@ __pycache__/
 .DS_Store
 build/
 *.egg-info/
+node_modules/
+dist/
+coverage/
+web/src/protocol/messages.schema.json
+web/src/protocol/messages.ts
