@@ -99,10 +99,18 @@ The page says when the connector is online.
 
 - **Create agents** with a name, description, model, tools, turn limit and instructions. An agent
   is a file in `~/.claude/agents`, the format Claude Code already reads.
-- **Create a sector** with one click: a template makes a whole team at once. The development team is a
-  lead, a builder and a reviewer, and the lead repeats build and review, up to 3 rounds, until the
-  reviewer passes it. There is also an inbox and a documents desk, which need Gmail or Google Drive
-  connected in claude.ai.
+- **Work in four sectors.** The office has a room in each corner, built from the start, and chelo
+  sits in the middle. Rename a room from **Sectors**, and pick the room of each agent when you
+  create it. A room holds four agents. Agents you wrote by hand work in the first room.
+- **Keep the cost down.** Each agent's card shows how full its context is. Every session loads
+  without your skills and commands, and without connected apps (Gmail, Drive) unless you tick
+  **Connected apps** for that agent, which on a quick test cut a session's starting context from
+  about 32k to about 8k tokens. **Start fresh after each task** ends an agent's conversation when it
+  finishes, so a long job does not carry the last one along. **New conversation** does the same on
+  demand.
+- **Build a team.** An agent with the `Agent` tool in its file can hand work to the others, and
+  Claude Code lets that go three levels deep. Write the loop in the lead's instructions: builder,
+  reviewer, repeat until the reviewer passes it, with a limit on the rounds.
 - **Dismiss an agent**: deletes its file for good, ends its session and takes it out of the office.
   The page asks twice first, and chelo cannot be dismissed.
 - **Start a new conversation** with any agent: ends its session so the next message begins with an
