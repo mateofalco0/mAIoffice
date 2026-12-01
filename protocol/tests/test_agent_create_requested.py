@@ -85,15 +85,23 @@ def test_rejects_a_sector_that_does_not_exist(bad_sector: int) -> None:
         AgentCreateRequested.model_validate({**_valid_fields(), "sector": bad_sector})
 
 
-def test_the_agent_does_not_use_connected_apps_nor_start_fresh_each_task_unless_told() -> None:
-    message = AgentCreateRequested.model_validate(_valid_fields())
-
-    assert (message.connectors, message.fresh_each_task) == (False, False)
+def test_the_agent_uses_no_connected_apps_unless_told() -> None:
+    assert AgentCreateRequested.model_validate(_valid_fields()).connectors == ()
 
 
-def test_accepts_connected_apps_and_a_fresh_start_for_each_task() -> None:
+def test_accepts_the_connected_apps_the_agent_may_use() -> None:
     message = AgentCreateRequested.model_validate(
-        {**_valid_fields(), "connectors": True, "fresh_each_task": True}
+        {**_valid_fields(), "connectors": ["gmail", "google-sheets"]}
     )
 
-    assert (message.connectors, message.fresh_each_task) == (True, True)
+    assert message.connectors == ("gmail", "google-sheets")
+
+
+def test_rejects_an_app_that_is_not_offered() -> None:
+    with pytest.raises(ValidationError):
+        AgentCreateRequested.model_validate({**_valid_fields(), "connectors": ["slack"]})
+
+
+def test_no_longer_has_an_option_to_start_fresh_because_every_task_does() -> None:
+    with pytest.raises(ValidationError):
+        AgentCreateRequested.model_validate({**_valid_fields(), "fresh_each_task": True})

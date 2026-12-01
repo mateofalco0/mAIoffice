@@ -10,6 +10,9 @@ from office_protocol.agent_dismissal_failed import AgentDismissalFailed
 from office_protocol.agent_dismissed import AgentDismissed
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status_changed import AgentStatusChanged
+from office_protocol.agent_update_failed import AgentUpdateFailed
+from office_protocol.agent_update_requested import AgentUpdateRequested
+from office_protocol.agent_updated import AgentUpdated
 from office_protocol.agent_usage_reported import AgentUsageReported
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
@@ -36,6 +39,9 @@ Message = Annotated[
     | AgentDismissRequested
     | AgentDismissed
     | AgentDismissalFailed
+    | AgentUpdateRequested
+    | AgentUpdated
+    | AgentUpdateFailed
     | ConversationResetRequested
     | ConversationReset
     | SectorRenameRequested

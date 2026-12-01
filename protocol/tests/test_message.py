@@ -13,6 +13,9 @@ from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status import AgentStatus
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.agent_summary import AgentSummary
+from office_protocol.agent_update_failed import AgentUpdateFailed
+from office_protocol.agent_update_requested import AgentUpdateRequested
+from office_protocol.agent_updated import AgentUpdated
 from office_protocol.agent_usage_reported import AgentUsageReported
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
@@ -149,4 +152,18 @@ def test_parses_a_connector_status() -> None:
 def test_parses_the_sector_messages() -> None:
     names = ("Development", "Email", "Documents", "General")
     for message in (SectorRenameRequested(slot=1, name="Mail"), SectorsListed(names=names)):
+        assert parse_message(message.model_dump_json()) == message
+
+
+def test_parses_the_update_messages() -> None:
+    update = AgentUpdateRequested(
+        name="mailer", description="Writes", model="haiku", instructions="Be brief."
+    )
+    messages = [
+        update,
+        AgentUpdated(agent=AgentSummary(name="mailer", description="Writes")),
+        AgentUpdateFailed(name="mailer", reason="No such agent."),
+    ]
+
+    for message in messages:
         assert parse_message(message.model_dump_json()) == message

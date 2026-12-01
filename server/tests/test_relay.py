@@ -9,6 +9,9 @@ from office_protocol.agent_dismiss_requested import AgentDismissRequested
 from office_protocol.agent_dismissal_failed import AgentDismissalFailed
 from office_protocol.agent_dismissed import AgentDismissed
 from office_protocol.agent_summary import AgentSummary
+from office_protocol.agent_update_failed import AgentUpdateFailed
+from office_protocol.agent_update_requested import AgentUpdateRequested
+from office_protocol.agent_updated import AgentUpdated
 from office_protocol.agent_usage_reported import AgentUsageReported
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
@@ -140,6 +143,9 @@ SUMMARY = AgentSummary(name="mailer", description="Writes email")
 FROM_BROWSER = [
     AgentsListRequested(),
     AgentDismissRequested(name="mailer"),
+    AgentUpdateRequested(
+        name="mailer", description="Writes", model="haiku", instructions="Be brief."
+    ),
     ConversationResetRequested(agent_id="chelo"),
     SectorRenameRequested(slot=1, name="Mail"),
     PermissionAnswered(request_id="r-1", allowed=True),
@@ -149,6 +155,8 @@ FROM_CONNECTOR = [
     AgentCreated(agent=SUMMARY),
     AgentCreationFailed(name="mailer", reason="It already exists"),
     AgentDismissed(name="mailer"),
+    AgentUpdated(agent=SUMMARY),
+    AgentUpdateFailed(name="mailer", reason="No such agent."),
     ConversationReset(agent_id="chelo"),
     SectorsListed(names=("Dev", "Mail", "Docs", "General")),
     AgentDismissalFailed(name="mailer", reason="There is no agent with that name."),

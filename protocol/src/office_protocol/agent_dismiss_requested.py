@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import field_validator
 
-from office_protocol.agent_create_requested import AgentName
+from office_protocol.agent_definition import AgentName
 from office_protocol.office_message import OfficeMessage
 from office_protocol.orchestrator import ORCHESTRATOR_NAME
 

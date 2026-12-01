@@ -29,3 +29,29 @@ def test_an_agent_with_no_sector_is_in_the_first_one() -> None:
 def test_rejects_a_sector_that_does_not_exist() -> None:
     with pytest.raises(ValidationError):
         AgentSummary(name="mailer", description="Writes", sector=4)
+
+
+def test_carries_the_definition_the_agent_was_made_from() -> None:
+    summary = AgentSummary(
+        name="mailer",
+        description="Writes",
+        model="haiku",
+        tools=("Read", "Write"),
+        instructions="Be brief.",
+        max_turns=4,
+        connectors=("gmail",),
+    )
+
+    assert (summary.model, summary.tools, summary.instructions) == (
+        "haiku",
+        ("Read", "Write"),
+        "Be brief.",
+    )
+    assert (summary.max_turns, summary.connectors) == (4, ("gmail",))
+
+
+def test_an_agent_written_by_hand_may_say_little_about_itself() -> None:
+    summary = AgentSummary(name="mailer", description="Writes")
+
+    assert (summary.model, summary.tools, summary.instructions) == ("", (), "")
+    assert (summary.max_turns, summary.connectors) == (None, ())
