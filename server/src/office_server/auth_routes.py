@@ -14,19 +14,22 @@ SESSION_COOKIE = "office_session"
 SECONDS_PER_DAY = 24 * 60 * 60
 
 
-def build_auth_router(service: AccountService, settings: ServerSettings) -> APIRouter:
-    router = APIRouter(prefix="/api")
+def start_session(response: Response, token: str, settings: ServerSettings) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=settings.session_days * SECONDS_PER_DAY,
+        httponly=True,
+        samesite="lax",
+        secure=settings.secure_cookies,
+        path="/",
+    )
 
-    def start_session(response: Response, token: str) -> None:
-        response.set_cookie(
-            SESSION_COOKIE,
-            token,
-            max_age=settings.session_days * SECONDS_PER_DAY,
-            httponly=True,
-            samesite="lax",
-            secure=settings.secure_cookies,
-            path="/",
-        )
+
+def build_auth_router(
+    service: AccountService, settings: ServerSettings, local_email: str | None = None
+) -> APIRouter:
+    router = APIRouter(prefix="/api")
 
     def signed_in(request: Request) -> Account:
         token = request.cookies.get(SESSION_COOKIE)
@@ -47,7 +50,7 @@ def build_auth_router(service: AccountService, settings: ServerSettings) -> APIR
             ) from error
         except EmailTakenError as error:
             raise HTTPException(409, "That email is already registered.") from error
-        start_session(response, token)
+        start_session(response, token, settings)
         return AccountResponse(email=account.email)
 
     @router.post("/login")
@@ -58,7 +61,7 @@ def build_auth_router(service: AccountService, settings: ServerSettings) -> APIR
             raise HTTPException(401, "The email or the password is wrong.") from error
         except TooManyAttemptsError as error:
             raise HTTPException(429, "Too many attempts. Try again in a minute.") from error
-        start_session(response, token)
+        start_session(response, token, settings)
         return AccountResponse(email=account.email)
 
     @router.post("/logout", status_code=204)
@@ -70,7 +73,8 @@ def build_auth_router(service: AccountService, settings: ServerSettings) -> APIR
 
     @router.get("/me")
     def me(request: Request) -> AccountResponse:
-        return AccountResponse(email=signed_in(request).email)
+        email = signed_in(request).email
+        return AccountResponse(email=email, local=email == local_email)
 
     @router.post("/connector-token", status_code=201)
     def connector_token(request: Request) -> ConnectorTokenResponse:

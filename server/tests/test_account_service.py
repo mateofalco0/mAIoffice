@@ -152,3 +152,31 @@ def test_a_session_cookie_is_not_a_connector_token(tmp_path: Path) -> None:
     _, session = service.register("ana@example.com", PASSWORD)
 
     assert service.account_for_connector_token(session) is None
+
+
+def test_the_local_account_is_made_the_first_time_and_reused_after(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+
+    first, first_session = service.sign_in_local("local@office.local")
+    second, second_session = service.sign_in_local("local@office.local")
+
+    assert first == second
+    assert first_session != second_session
+    assert service.account_for_session(second_session) == first
+
+
+def test_nobody_knows_the_password_of_the_local_account(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    service.sign_in_local("local@office.local")
+
+    with pytest.raises(InvalidCredentialsError):
+        service.login("local@office.local", "correct horse battery")
+
+
+def test_asking_for_the_local_account_opens_no_session(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+
+    first = service.local_account("local@office.local")
+
+    assert service.local_account("local@office.local") == first
+    assert service.account_for_session("anything") is None

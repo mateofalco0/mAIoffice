@@ -26,8 +26,8 @@ def test_registering_creates_the_account_and_signs_in(tmp_path: Path) -> None:
     response = client.post("/api/register", json=CREDENTIALS)
 
     assert response.status_code == 201
-    assert response.json() == {"email": "ana@example.com"}
-    assert client.get("/api/me").json() == {"email": "ana@example.com"}
+    assert response.json() == {"email": "ana@example.com", "local": False}
+    assert client.get("/api/me").json() == {"email": "ana@example.com", "local": False}
 
 
 def test_the_session_cookie_cannot_be_read_by_scripts_on_the_page(tmp_path: Path) -> None:
@@ -53,7 +53,7 @@ def test_the_cookie_is_only_sent_over_https_when_the_server_is_told_to_be_secure
     [
         ({"email": "not-an-email", "password": "correct horse battery"}, 422),
         ({"email": "ana@example.com", "password": "short"}, 422),
-        ({"email": "ana@example.com"}, 422),
+        ({"email": "ana@example.com", "local": False}, 422),
         ({"email": "ana@example.com", "password": "correct horse battery", "admin": True}, 422),
     ],
 )
@@ -77,7 +77,7 @@ def test_logging_in_signs_the_user_in(tmp_path: Path) -> None:
     response = fresh.post("/api/login", json=CREDENTIALS)
 
     assert response.status_code == 200
-    assert fresh.get("/api/me").json() == {"email": "ana@example.com"}
+    assert fresh.get("/api/me").json() == {"email": "ana@example.com", "local": False}
 
 
 def test_a_wrong_password_gets_a_vague_refusal(tmp_path: Path) -> None:

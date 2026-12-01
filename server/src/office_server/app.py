@@ -1,8 +1,10 @@
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from office_protocol.connector_status_changed import ConnectorStatusChanged
 from office_protocol.session_opened import SessionOpened
 from pydantic import ValidationError
@@ -15,6 +17,8 @@ from office_server.account_store import AccountStore
 from office_server.auth_routes import SECONDS_PER_DAY, SESSION_COOKIE, build_auth_router
 from office_server.browser_notice import notify_browser
 from office_server.forbidden_message_error import ForbiddenMessageError
+from office_server.local_access import LocalAccess
+from office_server.local_routes import build_local_router
 from office_server.password_hasher import PasswordHasher
 from office_server.relay import Relay
 from office_server.server_settings import ServerSettings
@@ -27,8 +31,15 @@ FORBIDDEN_ORIGIN_CLOSE_CODE = 4403
 BEARER = "bearer"
 
 
-def create_app(settings: ServerSettings, now: Callable[[], float] = time.time) -> FastAPI:
-    service = AccountService(
+def create_app(
+    settings: ServerSettings,
+    now: Callable[[], float] = time.time,
+    *,
+    service: AccountService | None = None,
+    local_access: LocalAccess | None = None,
+    web_dir: Path | None = None,
+) -> FastAPI:
+    service = service or AccountService(
         AccountStore(settings.database_path),
         PasswordHasher(),
         now,
@@ -44,7 +55,10 @@ def create_app(settings: ServerSettings, now: Callable[[], float] = time.time) -
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
-    app.include_router(build_auth_router(service, settings))
+    local_email = local_access.email if local_access is not None else None
+    app.include_router(build_auth_router(service, settings, local_email))
+    if local_access is not None:
+        app.include_router(build_local_router(service, local_access, settings))
 
     @app.websocket("/ws/connector")
     async def connector_socket(websocket: WebSocket) -> None:
@@ -86,6 +100,10 @@ def create_app(settings: ServerSettings, now: Callable[[], float] = time.time) -
             await _pump(websocket, relay, account.id, Side.BROWSER)
         finally:
             sessions.detach_browser(account.id, websocket)
+
+    # Last, so the page answers everything that is not the API or a connection.
+    if web_dir is not None:
+        app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
 
     return app
 

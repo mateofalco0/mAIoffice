@@ -52,6 +52,18 @@ class AccountService:
         self._failures.pop(normalized, None)
         return Account(user.id, user.email), self._open_session(user.id)
 
+    def local_account(self, email: str) -> Account:
+        """The account of the one person at this computer, made the first time it is asked for."""
+        user = self._store.find_by_email(email)
+        if user is not None:
+            return Account(user.id, user.email)
+        # Nobody is given this password, so the account can only be entered from here.
+        return Account(self._store.create_user(email, self._hasher.hash(new_token())), email)
+
+    def sign_in_local(self, email: str) -> tuple[Account, str]:
+        account = self.local_account(email)
+        return account, self._open_session(account.id)
+
     def logout(self, session_token: str) -> None:
         self._store.delete_session(hash_token(session_token))
 

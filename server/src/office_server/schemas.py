@@ -10,6 +10,8 @@ class CredentialsRequest(BaseModel):
 
 class AccountResponse(BaseModel):
     email: str
+    # True when Office runs on one person's own computer, where there is nothing to sign in to.
+    local: bool = False
 
 
 class ConnectorTokenResponse(BaseModel):
