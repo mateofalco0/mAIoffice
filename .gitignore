@@ -12,3 +12,6 @@ dist/
 coverage/
 web/src/protocol/messages.schema.json
 web/src/protocol/messages.ts
+
+# The web app built into the maioffice package by scripts/build-app.sh
+app/src/office_app/static/

@@ -21,13 +21,48 @@ your Claude credentials or your code.
 
 ## Requirements
 
-- [Claude Code](https://code.claude.com) installed and signed in, on the machine that runs the connector
+- [Claude Code](https://code.claude.com) installed and signed in, on the machine you run Office on
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/)
-- Node 20+
+- Node 20+ (only to build the web app once)
 
-## Run it locally
+## Quick start: one command
 
-Open three terminals.
+```bash
+./scripts/build-app.sh      # once: builds the web app into the program
+cd app
+uv sync
+uv run maioffice            # starts everything and opens your browser
+```
+
+That starts the server, the page and the connector in a single process, all on your computer, and
+prints a link:
+
+```
+Office is running. Open this link:
+http://127.0.0.1:8000/api/local-login?key=...
+Press Ctrl+C to stop.
+```
+
+There is nothing to sign up for. The link carries a key that only this computer knows; opening it
+signs you in and takes you to the office. The key is saved in `~/.office`, so the link stays the
+same every time and you can bookmark it. Ctrl+C closes everything, Claude Code sessions included.
+
+| Option | Default | What it does |
+|---|---|---|
+| `--port` | `8000` | The port to listen on |
+| `--workdir` | current folder | The folder Claude works in |
+| `--home` / `OFFICE_HOME` | `~/.office` | Where Office keeps its data |
+| `--agents-dir` | `~/.claude/agents` | Where the agents you create are saved |
+| `--budget-usd` | `1.0` | Spending cap for each agent session |
+| `--orchestrator-mode` | `delegate` | `delegate` lets chelo hand work to your agents; `chat` only lets it talk |
+| `--claude-path` | `claude` | The Claude Code executable |
+| `--web-dir` | built into the program | A built copy of the web app |
+| `--no-open` | off | Do not open the browser |
+
+## Run it as separate pieces
+
+This is how to work on Office, or how a hosted version would run: the server and the page in one
+place, and the connector on each person's own computer. Open three terminals.
 
 **1. The server**
 
@@ -58,8 +93,7 @@ uv sync
 OFFICE_CONNECTOR_TOKEN=<the token> uv run python -m office_connector --server ws://127.0.0.1:8000
 ```
 
-The page says when the connector is online. From then on you can chat with chelo, create agents
-with **New agent**, and click an agent in the roster to talk to it.
+The page says when the connector is online.
 
 ## What you can do
 
@@ -74,6 +108,8 @@ with **New agent**, and click an agent in the roster to talk to it.
   dropped connection reconnects on its own.
 
 ## Connector options
+
+These are for the connector when it runs on its own. `maioffice` passes sensible values for you.
 
 | Option | Default | What it does |
 |---|---|---|
@@ -100,6 +136,8 @@ All of them are environment variables.
 
 ## Things to know
 
+- **The link `maioffice` prints is a key to your machine.** The server only listens on this
+  computer, but anyone who can use it can ask chelo to read your files. Do not paste it anywhere.
 - **The connector token is a key to your machine.** With `delegate`, whoever has it can ask chelo
   to read your files, because reads do not ask for approval. Keep it secret. Tokens cannot be
   revoked from the app yet.
@@ -117,6 +155,8 @@ protocol/    the messages everyone shares (pydantic), and the JSON Schema the we
 server/      accounts, sign-in, and the relay between browser and connector (FastAPI, SQLite)
 connector/   runs Claude Code sessions on your machine (asyncio, websockets, MCP)
 web/         the office, chat and roster (React, TypeScript, canvas)
+app/         the maioffice command: server, page and connector in one process
+scripts/     build-app.sh puts the built web app inside the maioffice package
 ```
 
 Each Python package keeps three layers apart: presentation (routes, command line), domain (the
@@ -131,6 +171,7 @@ Every package has its tests, linter and type checker, and requires 100% coverage
 cd protocol  && uv run pytest && uv run ruff check . && uv run mypy
 cd server    && uv run pytest && uv run ruff check . && uv run mypy
 cd connector && uv run pytest && uv run ruff check . && uv run mypy
+cd app       && uv run pytest && uv run ruff check . && uv run mypy
 cd web       && npm test && npm run lint && npm run typecheck
 ```
 
@@ -139,11 +180,12 @@ cd web       && npm test && npm run lint && npm run typecheck
 
 ## Not done yet
 
-- Publishing the server and the web app (HTTPS, hosting) and an easy way to install the connector
+- Publishing `maioffice` so it installs with one line (`uvx mai-office`): the name is free on PyPI
+  but nothing has been published
+- Publishing the server and the web app for other people (HTTPS, hosting)
 - Saving your agents in your account, so they follow you to another machine
 - Listing and revoking connector tokens, and changing your password
 - An email assistant office
-- Running Claude Code through the connector on behalf of other people needs a look at Anthropic's
-  terms first: their documentation says products should not offer Claude.ai sign-in or pool
-  subscription limits for their users. Today every person runs their own connector with their own
-  Claude Code account.
+- Offering Office to other people as a hosted service needs a look at Anthropic's terms first:
+  their documentation says products should not offer Claude.ai sign-in or pool subscription
+  limits for their users. Run locally, every person uses their own Claude Code account.

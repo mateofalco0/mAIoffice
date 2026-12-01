@@ -1,0 +1,63 @@
+[project]
+name = "mai-office"
+version = "0.1.0"
+description = "Office on your own computer: your Claude Code agents as characters in a pixel-art office."
+requires-python = ">=3.12"
+dependencies = [
+    "office-connector",
+    "office-protocol",
+    "office-server",
+    "uvicorn>=0.55.0",
+]
+
+[project.scripts]
+maioffice = "office_app.entry_point:run"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# The web app, built by scripts/build-app.sh, travels inside the package.
+office_app = ["static/**/*"]
+
+[tool.uv]
+package = true
+
+[tool.uv.sources]
+office-protocol = { path = "../protocol", editable = true }
+office-server = { path = "../server", editable = true }
+office-connector = { path = "../connector", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "--cov=office_app --cov-branch --cov-report=term-missing --cov-fail-under=100"
+
+# The default coverage engine hung suites that start servers on Python 3.14.
+[tool.coverage.run]
+core = "ctrace"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "SIM"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+mypy_path = ["src", "tests"]
+explicit_package_bases = true
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
