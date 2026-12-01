@@ -88,3 +88,32 @@ def test_a_server_that_closes_normally_ends_the_connector_with_success(tmp_path:
 
     assert code == 0
     assert err == ""
+
+
+def test_the_spending_cap_per_session_can_be_changed(tmp_path: Path) -> None:
+    async def hang_up(connection: ServerConnection) -> None:
+        await connection.close()
+
+    with ThreadedServer(hang_up) as server:
+        code, _, _ = _main(
+            [
+                "--server",
+                server.url,
+                "--workdir",
+                str(tmp_path),
+                "--claude-path",
+                str(FAKE_CLAUDE),
+                "--budget-usd",
+                "0.5",
+            ]
+        )
+
+    assert code == 0
+
+
+@pytest.mark.parametrize("amount", ["0", "-1"])
+def test_a_spending_cap_of_zero_or_less_is_refused(amount: str) -> None:
+    with pytest.raises(SystemExit) as refused:
+        _main(["--server", NOWHERE, "--budget-usd", amount])
+
+    assert refused.value.code == 2

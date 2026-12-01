@@ -10,6 +10,7 @@ from office_connector.claude_events.tool_use import ToolUse
 from office_connector.outgoing_message import OutgoingMessage
 
 ERROR_WITHOUT_DETAILS_REPLY = "Claude Code reported an error without giving any details."
+SESSION_ENDED_REPLY = "This session ended. Send another message to start a new one."
 
 
 class EventTranslator:
@@ -35,6 +36,9 @@ class EventTranslator:
         self._turns += 1
         usage = self._usage(event.total_cost_usd)
         return [*notice, *self._become(AgentStatus.IDLE), *usage]
+
+    def end_session(self) -> list[OutgoingMessage]:
+        return [*self._become(AgentStatus.IDLE), self._reply(SESSION_ENDED_REPLY)]
 
     def _usage(self, total_cost_usd: float | None) -> list[OutgoingMessage]:
         if total_cost_usd is None:

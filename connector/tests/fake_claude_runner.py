@@ -9,6 +9,7 @@ class FakeClaudeRunner:
         self._events = events or []
         self._keep_open = keep_open
         self.sent: list[str] = []
+        self.closed = False
 
     async def send(self, text: str) -> None:
         self.sent.append(text)
@@ -18,3 +19,7 @@ class FakeClaudeRunner:
             yield event
         if self._keep_open:
             await asyncio.Event().wait()
+
+    async def close(self) -> int:
+        self.closed = True
+        return 0

@@ -10,35 +10,34 @@ from office_protocol.orchestrator import ORCHESTRATOR_NAME
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
 from office_connector.agent_catalog import AgentCatalog
-from office_connector.claude_runner import ClaudeRunner
-from office_connector.event_translator import EventTranslator
+from office_connector.agent_sessions import AgentSessions
 from office_connector.outgoing_message import OutgoingMessage
 
-AGENT_NOT_AVAILABLE_REPLY = "I am not available yet: for now only chelo can chat."
+AGENT_NOT_AVAILABLE_REPLY = "There is no agent with that name. Create it first."
 ALREADY_EXISTS_REASON = "An agent with that name already exists."
 
 
 class MessageRouter:
-    def __init__(
-        self, runner: ClaudeRunner, translator: EventTranslator, catalog: AgentCatalog
-    ) -> None:
-        self._runner = runner
-        self._translator = translator
+    def __init__(self, sessions: AgentSessions, catalog: AgentCatalog) -> None:
+        self._sessions = sessions
         self._catalog = catalog
 
     async def handle(self, message: Message) -> list[OutgoingMessage]:
         if isinstance(message, ChatMessageSent):
-            if message.agent_id != ORCHESTRATOR_NAME:
-                return [AgentReplied(agent_id=message.agent_id, text=AGENT_NOT_AVAILABLE_REPLY)]
-            # Marked as working first, so a failure to reach Claude cannot leave chelo idle.
-            started = self._translator.begin_turn()
-            await self._runner.send(message.text)
-            return started
+            return await self._chat(message)
         if isinstance(message, AgentCreateRequested):
             return [self._create_agent(message)]
         if isinstance(message, AgentsListRequested):
             return [AgentsListed(agents=tuple(self._catalog.list_agents()))]
         return []
+
+    async def _chat(self, message: ChatMessageSent) -> list[OutgoingMessage]:
+        known = message.agent_id == ORCHESTRATOR_NAME or any(
+            agent.name == message.agent_id for agent in self._catalog.list_agents()
+        )
+        if not known:
+            return [AgentReplied(agent_id=message.agent_id, text=AGENT_NOT_AVAILABLE_REPLY)]
+        return await self._sessions.send(message.agent_id, message.text)
 
     def _create_agent(self, request: AgentCreateRequested) -> OutgoingMessage:
         try:

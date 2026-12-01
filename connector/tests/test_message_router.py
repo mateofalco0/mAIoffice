@@ -1,7 +1,7 @@
 import asyncio
 
 from fake_agent_catalog import FakeAgentCatalog
-from fake_claude_runner import FakeClaudeRunner
+from fake_sessions import FakeSessions
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_created import AgentCreated
 from office_protocol.agent_creation_failed import AgentCreationFailed
@@ -15,43 +15,41 @@ from office_protocol.chat_message_sent import ChatMessageSent
 from office_protocol.session_opened import SessionOpened
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
-from office_connector.event_translator import EventTranslator
 from office_connector.message_router import MessageRouter
 
 
-def _router(catalog: FakeAgentCatalog | None = None) -> tuple[MessageRouter, FakeClaudeRunner]:
-    runner = FakeClaudeRunner()
-    router = MessageRouter(runner, EventTranslator("chelo"), catalog or FakeAgentCatalog())
-    return router, runner
+def _router(catalog: FakeAgentCatalog | None = None) -> tuple[MessageRouter, FakeSessions]:
+    sessions = FakeSessions()
+    return MessageRouter(sessions, catalog or FakeAgentCatalog()), sessions
 
 
-def test_a_message_for_chelo_reaches_claude_and_marks_chelo_as_working() -> None:
-    router, runner = _router()
+def test_a_message_for_chelo_goes_to_chelos_session() -> None:
+    router, sessions = _router()
 
     outgoing = asyncio.run(router.handle(ChatMessageSent(agent_id="chelo", text="hi")))
 
-    assert runner.sent == ["hi"]
+    assert sessions.sent == [("chelo", "hi")]
     assert outgoing == [AgentStatusChanged(agent_id="chelo", status=AgentStatus.WORKING)]
 
 
-def test_a_second_message_still_reaches_claude() -> None:
-    router, runner = _router()
+def test_a_message_for_an_agent_the_user_created_goes_to_its_own_session() -> None:
+    summary = AgentSummary(name="mailer", description="Writes mail")
+    router, sessions = _router(FakeAgentCatalog([summary]))
 
-    asyncio.run(router.handle(ChatMessageSent(agent_id="chelo", text="one")))
-    outgoing = asyncio.run(router.handle(ChatMessageSent(agent_id="chelo", text="two")))
+    outgoing = asyncio.run(router.handle(ChatMessageSent(agent_id="mailer", text="go")))
 
-    assert runner.sent == ["one", "two"]
-    assert outgoing == []
+    assert sessions.sent == [("mailer", "go")]
+    assert outgoing == [AgentStatusChanged(agent_id="mailer", status=AgentStatus.WORKING)]
 
 
-def test_a_message_for_another_agent_is_answered_without_reaching_claude() -> None:
-    router, runner = _router()
+def test_a_message_for_an_agent_that_does_not_exist_is_answered_without_a_session() -> None:
+    router, sessions = _router()
 
-    [reply] = asyncio.run(router.handle(ChatMessageSent(agent_id="builder", text="hi")))
+    [reply] = asyncio.run(router.handle(ChatMessageSent(agent_id="ghost", text="hi")))
 
-    assert runner.sent == []
+    assert sessions.sent == []
     assert isinstance(reply, AgentReplied)
-    assert reply.agent_id == "builder"
+    assert reply.agent_id == "ghost"
 
 
 def _creation_request() -> AgentCreateRequested:
@@ -61,13 +59,12 @@ def _creation_request() -> AgentCreateRequested:
 
 
 def test_creating_an_agent_confirms_it() -> None:
-    catalog = FakeAgentCatalog()
-    router, runner = _router(catalog)
+    router, sessions = _router(FakeAgentCatalog())
 
     outgoing = asyncio.run(router.handle(_creation_request()))
 
     assert outgoing == [AgentCreated(agent=AgentSummary(name="mailer", description="Writes mail"))]
-    assert runner.sent == []
+    assert sessions.sent == []
 
 
 def test_creating_an_agent_that_already_exists_says_so() -> None:
@@ -113,8 +110,8 @@ def test_the_agent_list_is_sent_when_asked_for() -> None:
 
 
 def test_messages_that_are_not_for_the_connector_are_ignored() -> None:
-    router, runner = _router()
+    router, sessions = _router()
 
     assert asyncio.run(router.handle(SessionOpened(pairing_code="abc"))) == []
     assert asyncio.run(router.handle(AgentReplied(agent_id="chelo", text="x"))) == []
-    assert runner.sent == []
+    assert sessions.sent == []

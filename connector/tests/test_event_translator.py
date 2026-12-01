@@ -108,3 +108,20 @@ def test_the_turn_count_grows_with_each_finished_turn() -> None:
     [usage] = translator.translate(TurnFinished(is_error=False, total_cost_usd=0.25))
 
     assert usage == AgentUsageReported(agent_id="chelo", total_cost_usd=0.25, turns=2)
+
+
+def test_a_session_that_ends_while_working_goes_idle_and_tells_the_user() -> None:
+    translator = EventTranslator("mailer")
+    translator.begin_turn()
+
+    [status, notice] = translator.end_session()
+
+    assert status == AgentStatusChanged(agent_id="mailer", status=AgentStatus.IDLE)
+    assert isinstance(notice, AgentReplied)
+    assert notice.agent_id == "mailer"
+
+
+def test_a_session_that_ends_while_idle_only_tells_the_user() -> None:
+    [notice] = EventTranslator("mailer").end_session()
+
+    assert isinstance(notice, AgentReplied)

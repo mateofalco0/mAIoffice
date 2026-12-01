@@ -14,6 +14,8 @@ SERVER_ENV_VAR = "OFFICE_SERVER_URL"
 DEFAULT_CLAUDE_PATH = "claude"
 # Where Claude Code looks for agents available in every project.
 DEFAULT_AGENTS_DIR = Path.home() / ".claude" / "agents"
+# Each agent session stops by itself once Claude Code estimates it has spent this much.
+DEFAULT_BUDGET_USD = 1.0
 FAILURE_EXIT_CODE = 1
 
 
@@ -23,7 +25,9 @@ def main(argv: Sequence[str], environ: Mapping[str, str], stdout: TextIO, stderr
     server_url = args.server or environ.get(SERVER_ENV_VAR)
     if not server_url:
         parser.error(f"give the server address with --server or {SERVER_ENV_VAR}")
-    settings = Settings(server_url, args.workdir, args.claude_path, args.agents_dir)
+    settings = Settings(
+        server_url, args.workdir, args.claude_path, args.agents_dir, args.budget_usd
+    )
     try:
         asyncio.run(run(settings, StreamConsole(stdout)))
     except FileNotFoundError as error:
@@ -48,4 +52,17 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--agents-dir", type=Path, default=DEFAULT_AGENTS_DIR, help="folder the agents are saved in"
     )
+    parser.add_argument(
+        "--budget-usd",
+        type=_positive_amount,
+        default=DEFAULT_BUDGET_USD,
+        help="spending cap for each agent session, in US dollars",
+    )
     return parser
+
+
+def _positive_amount(text: str) -> float:
+    amount = float(text)
+    if amount <= 0:
+        raise argparse.ArgumentTypeError("the spending cap must be more than zero")
+    return amount

@@ -35,7 +35,7 @@ def test_a_whole_conversation_goes_through_the_connector(tmp_path: Path) -> None
         async with serve(server_side, "127.0.0.1", 0) as server:
             port = server.sockets[0].getsockname()[1]
             settings = Settings(
-                f"ws://127.0.0.1:{port}", tmp_path, str(FAKE_CLAUDE), tmp_path / "agents"
+                f"ws://127.0.0.1:{port}", tmp_path, str(FAKE_CLAUDE), tmp_path / "agents", 1.0
             )
             await run(settings, console)
         return console
@@ -55,7 +55,7 @@ def test_a_server_that_drops_the_connection_is_reported(tmp_path: Path) -> None:
         async with serve(server_side, "127.0.0.1", 0) as server:
             port = server.sockets[0].getsockname()[1]
             settings = Settings(
-                f"ws://127.0.0.1:{port}", tmp_path, str(FAKE_CLAUDE), tmp_path / "agents"
+                f"ws://127.0.0.1:{port}", tmp_path, str(FAKE_CLAUDE), tmp_path / "agents", 1.0
             )
             await run(settings, FakeConsole())
 

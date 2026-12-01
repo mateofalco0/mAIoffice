@@ -8,3 +8,4 @@ class Settings:
     workdir: Path
     claude_path: str
     agents_dir: Path
+    budget_usd: float
