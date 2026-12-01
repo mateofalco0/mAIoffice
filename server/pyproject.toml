@@ -1,0 +1,44 @@
+[project]
+name = "office-server"
+version = "0.1.0"
+description = "Relays messages between the Office web app and each user's connector."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.0",
+    "office-protocol",
+    "uvicorn>=0.55.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "--cov=office_server --cov-branch --cov-report=term-missing --cov-fail-under=100"
+
+# The default coverage engine hung the suite on Python 3.14 together with Starlette's TestClient.
+[tool.coverage.run]
+core = "ctrace"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "SIM"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+mypy_path = ["src", "tests"]
+explicit_package_bases = true
+
+[tool.uv.sources]
+office-protocol = { path = "../protocol", editable = true }
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]

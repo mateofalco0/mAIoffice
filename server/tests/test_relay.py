@@ -1,0 +1,100 @@
+import asyncio
+import json
+
+import pytest
+from fake_peer import FakePeer
+from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.message import parse_message
+from pydantic import ValidationError
+
+from office_server.forbidden_message_error import ForbiddenMessageError
+from office_server.pairing_registry import PairingRegistry
+from office_server.relay import Relay
+from office_server.side import Side
+
+CHAT = json.dumps({"type": "chat_message_sent", "agent_id": "orchestrator", "text": "  hi  "})
+STATUS = json.dumps({"type": "agent_status_changed", "agent_id": "builder", "status": "working"})
+CREATE = json.dumps(
+    {
+        "type": "agent_create_requested",
+        "name": "mailer",
+        "description": "Writes emails",
+        "model": "claude-sonnet-5-5",
+        "instructions": "Draft emails.",
+    }
+)
+SESSION_OPENED = json.dumps({"type": "session_opened", "pairing_code": "abc"})
+
+
+def _paired_relay() -> tuple[Relay, str, FakePeer, FakePeer]:
+    registry = PairingRegistry()
+    connector = FakePeer()
+    browser = FakePeer()
+    code = registry.open_session(connector)
+    registry.attach_browser(code, browser)
+    return Relay(registry), code, connector, browser
+
+
+def test_a_chat_message_from_the_browser_reaches_the_connector_validated() -> None:
+    relay, code, connector, browser = _paired_relay()
+
+    asyncio.run(relay.forward(code, Side.BROWSER, CHAT))
+
+    assert parse_message(connector.sent[0]) == ChatMessageSent(agent_id="orchestrator", text="hi")
+    assert json.loads(connector.sent[0])["text"] == "hi"
+    assert browser.sent == []
+
+
+def test_an_agent_creation_request_from_the_browser_reaches_the_connector() -> None:
+    relay, code, connector, _ = _paired_relay()
+
+    asyncio.run(relay.forward(code, Side.BROWSER, CREATE))
+
+    assert len(connector.sent) == 1
+
+
+def test_a_status_change_from_the_connector_reaches_the_browser() -> None:
+    relay, code, connector, browser = _paired_relay()
+
+    asyncio.run(relay.forward(code, Side.CONNECTOR, STATUS))
+
+    assert len(browser.sent) == 1
+    assert connector.sent == []
+
+
+def test_a_message_with_nobody_to_receive_it_is_dropped() -> None:
+    registry = PairingRegistry()
+    connector = FakePeer()
+    code = registry.open_session(connector)
+
+    asyncio.run(Relay(registry).forward(code, Side.CONNECTOR, STATUS))
+
+    assert connector.sent == []
+
+
+def test_text_that_is_not_a_valid_message_is_rejected() -> None:
+    relay, code, connector, browser = _paired_relay()
+
+    with pytest.raises(ValidationError):
+        asyncio.run(relay.forward(code, Side.BROWSER, "not json"))
+
+    assert connector.sent == [] and browser.sent == []
+
+
+@pytest.mark.parametrize(
+    ("sender", "raw"),
+    [
+        (Side.BROWSER, STATUS),
+        (Side.CONNECTOR, CHAT),
+        (Side.CONNECTOR, CREATE),
+        (Side.BROWSER, SESSION_OPENED),
+        (Side.CONNECTOR, SESSION_OPENED),
+    ],
+)
+def test_a_side_cannot_send_what_only_the_other_side_may_send(sender: Side, raw: str) -> None:
+    relay, code, connector, browser = _paired_relay()
+
+    with pytest.raises(ForbiddenMessageError):
+        asyncio.run(relay.forward(code, sender, raw))
+
+    assert connector.sent == [] and browser.sent == []

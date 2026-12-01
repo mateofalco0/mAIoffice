@@ -1,0 +1,2 @@
+class UnknownPairingCodeError(Exception):
+    pass

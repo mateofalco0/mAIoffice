@@ -1,0 +1,2 @@
+class ForbiddenMessageError(Exception):
+    pass
