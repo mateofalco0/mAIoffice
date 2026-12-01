@@ -69,3 +69,31 @@ def test_accepts_a_turn_limit() -> None:
 def test_rejects_a_turn_limit_below_one(bad_limit: int) -> None:
     with pytest.raises(ValidationError):
         AgentCreateRequested.model_validate({**_valid_fields(), "max_turns": bad_limit})
+
+
+def test_the_agent_goes_to_the_first_sector_unless_told_otherwise() -> None:
+    assert AgentCreateRequested.model_validate(_valid_fields()).sector == 0
+
+
+def test_accepts_the_sector_the_agent_belongs_to() -> None:
+    assert AgentCreateRequested.model_validate({**_valid_fields(), "sector": 3}).sector == 3
+
+
+@pytest.mark.parametrize("bad_sector", [-1, 4])
+def test_rejects_a_sector_that_does_not_exist(bad_sector: int) -> None:
+    with pytest.raises(ValidationError):
+        AgentCreateRequested.model_validate({**_valid_fields(), "sector": bad_sector})
+
+
+def test_the_agent_does_not_use_connected_apps_nor_start_fresh_each_task_unless_told() -> None:
+    message = AgentCreateRequested.model_validate(_valid_fields())
+
+    assert (message.connectors, message.fresh_each_task) == (False, False)
+
+
+def test_accepts_connected_apps_and_a_fresh_start_for_each_task() -> None:
+    message = AgentCreateRequested.model_validate(
+        {**_valid_fields(), "connectors": True, "fresh_each_task": True}
+    )
+
+    assert (message.connectors, message.fresh_each_task) == (True, True)

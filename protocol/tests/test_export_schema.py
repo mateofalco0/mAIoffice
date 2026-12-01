@@ -22,6 +22,8 @@ MESSAGE_TYPES = {
     "agent_dismissal_failed",
     "conversation_reset_requested",
     "conversation_reset",
+    "sector_rename_requested",
+    "sectors_listed",
     "permission_requested",
     "permission_answered",
     "agent_usage_reported",

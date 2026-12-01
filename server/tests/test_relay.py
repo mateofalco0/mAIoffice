@@ -21,6 +21,8 @@ from office_protocol.permission_answered import PermissionAnswered
 from office_protocol.permission_outcome import PermissionOutcome
 from office_protocol.permission_requested import PermissionRequested
 from office_protocol.permission_resolved import PermissionResolved
+from office_protocol.sector_rename_requested import SectorRenameRequested
+from office_protocol.sectors_listed import SectorsListed
 from pydantic import BaseModel, ValidationError
 
 from office_server.account_sessions import AccountSessions
@@ -139,6 +141,7 @@ FROM_BROWSER = [
     AgentsListRequested(),
     AgentDismissRequested(name="mailer"),
     ConversationResetRequested(agent_id="chelo"),
+    SectorRenameRequested(slot=1, name="Mail"),
     PermissionAnswered(request_id="r-1", allowed=True),
 ]
 FROM_CONNECTOR = [
@@ -147,6 +150,7 @@ FROM_CONNECTOR = [
     AgentCreationFailed(name="mailer", reason="It already exists"),
     AgentDismissed(name="mailer"),
     ConversationReset(agent_id="chelo"),
+    SectorsListed(names=("Dev", "Mail", "Docs", "General")),
     AgentDismissalFailed(name="mailer", reason="There is no agent with that name."),
     PermissionRequested(request_id="r-1", agent_id="builder", tool_name="Bash", summary="ls"),
     AgentUsageReported(agent_id="chelo", total_cost_usd=0.1, turns=1),

@@ -20,6 +20,8 @@ from office_protocol.conversation_reset_requested import ConversationResetReques
 from office_protocol.permission_answered import PermissionAnswered
 from office_protocol.permission_requested import PermissionRequested
 from office_protocol.permission_resolved import PermissionResolved
+from office_protocol.sector_rename_requested import SectorRenameRequested
+from office_protocol.sectors_listed import SectorsListed
 from office_protocol.session_opened import SessionOpened
 
 Message = Annotated[
@@ -36,6 +38,8 @@ Message = Annotated[
     | AgentDismissalFailed
     | ConversationResetRequested
     | ConversationReset
+    | SectorRenameRequested
+    | SectorsListed
     | PermissionRequested
     | PermissionAnswered
     | PermissionResolved

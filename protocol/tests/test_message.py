@@ -25,6 +25,8 @@ from office_protocol.permission_answered import PermissionAnswered
 from office_protocol.permission_outcome import PermissionOutcome
 from office_protocol.permission_requested import PermissionRequested
 from office_protocol.permission_resolved import PermissionResolved
+from office_protocol.sector_rename_requested import SectorRenameRequested
+from office_protocol.sectors_listed import SectorsListed
 from office_protocol.session_opened import SessionOpened
 
 
@@ -142,3 +144,9 @@ def test_parses_a_connector_status() -> None:
     message = ConnectorStatusChanged(online=False)
 
     assert parse_message(message.model_dump_json()) == message
+
+
+def test_parses_the_sector_messages() -> None:
+    names = ("Development", "Email", "Documents", "General")
+    for message in (SectorRenameRequested(slot=1, name="Mail"), SectorsListed(names=names)):
+        assert parse_message(message.model_dump_json()) == message

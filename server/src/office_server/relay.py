@@ -17,6 +17,8 @@ from office_protocol.office_message import OfficeMessage
 from office_protocol.permission_answered import PermissionAnswered
 from office_protocol.permission_requested import PermissionRequested
 from office_protocol.permission_resolved import PermissionResolved
+from office_protocol.sector_rename_requested import SectorRenameRequested
+from office_protocol.sectors_listed import SectorsListed
 from pydantic import BaseModel
 
 from office_server.account_sessions import AccountSessions
@@ -32,6 +34,7 @@ _ALLOWED_FROM: dict[Side, tuple[type[BaseModel], ...]] = {
         AgentsListRequested,
         ConversationResetRequested,
         PermissionAnswered,
+        SectorRenameRequested,
     ),
     Side.CONNECTOR: (
         AgentStatusChanged,
@@ -45,6 +48,7 @@ _ALLOWED_FROM: dict[Side, tuple[type[BaseModel], ...]] = {
         PermissionRequested,
         AgentUsageReported,
         PermissionResolved,
+        SectorsListed,
     ),
 }
 
