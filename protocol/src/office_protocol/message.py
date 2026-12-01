@@ -5,6 +5,9 @@ from pydantic import Field, TypeAdapter
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_created import AgentCreated
 from office_protocol.agent_creation_failed import AgentCreationFailed
+from office_protocol.agent_dismiss_requested import AgentDismissRequested
+from office_protocol.agent_dismissal_failed import AgentDismissalFailed
+from office_protocol.agent_dismissed import AgentDismissed
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.agent_usage_reported import AgentUsageReported
@@ -12,6 +15,8 @@ from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
 from office_protocol.connector_status_changed import ConnectorStatusChanged
+from office_protocol.conversation_reset import ConversationReset
+from office_protocol.conversation_reset_requested import ConversationResetRequested
 from office_protocol.permission_answered import PermissionAnswered
 from office_protocol.permission_requested import PermissionRequested
 from office_protocol.permission_resolved import PermissionResolved
@@ -26,6 +31,11 @@ Message = Annotated[
     | AgentsListed
     | AgentCreated
     | AgentCreationFailed
+    | AgentDismissRequested
+    | AgentDismissed
+    | AgentDismissalFailed
+    | ConversationResetRequested
+    | ConversationReset
     | PermissionRequested
     | PermissionAnswered
     | PermissionResolved

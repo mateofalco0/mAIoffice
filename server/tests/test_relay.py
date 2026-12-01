@@ -5,12 +5,17 @@ import pytest
 from fake_peer import FakePeer
 from office_protocol.agent_created import AgentCreated
 from office_protocol.agent_creation_failed import AgentCreationFailed
+from office_protocol.agent_dismiss_requested import AgentDismissRequested
+from office_protocol.agent_dismissal_failed import AgentDismissalFailed
+from office_protocol.agent_dismissed import AgentDismissed
 from office_protocol.agent_summary import AgentSummary
 from office_protocol.agent_usage_reported import AgentUsageReported
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
 from office_protocol.connector_status_changed import ConnectorStatusChanged
+from office_protocol.conversation_reset import ConversationReset
+from office_protocol.conversation_reset_requested import ConversationResetRequested
 from office_protocol.message import parse_message
 from office_protocol.permission_answered import PermissionAnswered
 from office_protocol.permission_outcome import PermissionOutcome
@@ -132,12 +137,17 @@ def _message_json(message: object) -> str:
 SUMMARY = AgentSummary(name="mailer", description="Writes email")
 FROM_BROWSER = [
     AgentsListRequested(),
+    AgentDismissRequested(name="mailer"),
+    ConversationResetRequested(agent_id="chelo"),
     PermissionAnswered(request_id="r-1", allowed=True),
 ]
 FROM_CONNECTOR = [
     AgentsListed(agents=(SUMMARY,)),
     AgentCreated(agent=SUMMARY),
     AgentCreationFailed(name="mailer", reason="It already exists"),
+    AgentDismissed(name="mailer"),
+    ConversationReset(agent_id="chelo"),
+    AgentDismissalFailed(name="mailer", reason="There is no agent with that name."),
     PermissionRequested(request_id="r-1", agent_id="builder", tool_name="Bash", summary="ls"),
     AgentUsageReported(agent_id="chelo", total_cost_usd=0.1, turns=1),
     PermissionResolved(request_id="r-1", outcome=PermissionOutcome.ALLOWED),

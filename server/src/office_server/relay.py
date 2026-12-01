@@ -1,12 +1,17 @@
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_created import AgentCreated
 from office_protocol.agent_creation_failed import AgentCreationFailed
+from office_protocol.agent_dismiss_requested import AgentDismissRequested
+from office_protocol.agent_dismissal_failed import AgentDismissalFailed
+from office_protocol.agent_dismissed import AgentDismissed
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.agent_usage_reported import AgentUsageReported
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.conversation_reset import ConversationReset
+from office_protocol.conversation_reset_requested import ConversationResetRequested
 from office_protocol.message import parse_message
 from office_protocol.office_message import OfficeMessage
 from office_protocol.permission_answered import PermissionAnswered
@@ -20,13 +25,23 @@ from office_server.side import Side
 
 # The server alone sends session_opened, so neither side is allowed to.
 _ALLOWED_FROM: dict[Side, tuple[type[BaseModel], ...]] = {
-    Side.BROWSER: (ChatMessageSent, AgentCreateRequested, AgentsListRequested, PermissionAnswered),
+    Side.BROWSER: (
+        ChatMessageSent,
+        AgentCreateRequested,
+        AgentDismissRequested,
+        AgentsListRequested,
+        ConversationResetRequested,
+        PermissionAnswered,
+    ),
     Side.CONNECTOR: (
         AgentStatusChanged,
         AgentReplied,
         AgentsListed,
         AgentCreated,
         AgentCreationFailed,
+        AgentDismissed,
+        AgentDismissalFailed,
+        ConversationReset,
         PermissionRequested,
         AgentUsageReported,
         PermissionResolved,
