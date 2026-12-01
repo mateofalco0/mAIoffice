@@ -10,13 +10,16 @@ from office_protocol.agent_usage_reported import AgentUsageReported
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.connector_status_changed import ConnectorStatusChanged
 from office_protocol.message import parse_message
 from office_protocol.permission_answered import PermissionAnswered
+from office_protocol.permission_outcome import PermissionOutcome
 from office_protocol.permission_requested import PermissionRequested
+from office_protocol.permission_resolved import PermissionResolved
 from pydantic import BaseModel, ValidationError
 
+from office_server.account_sessions import AccountSessions
 from office_server.forbidden_message_error import ForbiddenMessageError
-from office_server.pairing_registry import PairingRegistry
 from office_server.relay import Relay
 from office_server.side import Side
 
@@ -31,15 +34,16 @@ CREATE = json.dumps(
         "instructions": "Draft emails.",
     }
 )
-SESSION_OPENED = json.dumps({"type": "session_opened", "pairing_code": "abc"})
+SESSION_OPENED = json.dumps({"type": "session_opened", "account": "ana@example.com"})
 REPLY = json.dumps({"type": "agent_replied", "agent_id": "chelo", "text": "done"})
 
 
-def _paired_relay() -> tuple[Relay, str, FakePeer, FakePeer]:
-    registry = PairingRegistry()
+def _paired_relay() -> tuple[Relay, int, FakePeer, FakePeer]:
+    registry = AccountSessions()
     connector = FakePeer()
     browser = FakePeer()
-    code = registry.open_session(connector)
+    code = 1
+    registry.connect_connector(code, connector)
     registry.attach_browser(code, browser)
     return Relay(registry), code, connector, browser
 
@@ -72,9 +76,10 @@ def test_a_status_change_from_the_connector_reaches_the_browser() -> None:
 
 
 def test_a_message_with_nobody_to_receive_it_is_dropped() -> None:
-    registry = PairingRegistry()
+    registry = AccountSessions()
     connector = FakePeer()
-    code = registry.open_session(connector)
+    code = 1
+    registry.connect_connector(code, connector)
 
     asyncio.run(Relay(registry).forward(code, Side.CONNECTOR, STATUS))
 
@@ -135,6 +140,7 @@ FROM_CONNECTOR = [
     AgentCreationFailed(name="mailer", reason="It already exists"),
     PermissionRequested(request_id="r-1", agent_id="builder", tool_name="Bash", summary="ls"),
     AgentUsageReported(agent_id="chelo", total_cost_usd=0.1, turns=1),
+    PermissionResolved(request_id="r-1", outcome=PermissionOutcome.ALLOWED),
 ]
 
 
@@ -172,5 +178,32 @@ def test_the_connector_cannot_pose_as_the_browser(message: BaseModel) -> None:
 
     with pytest.raises(ForbiddenMessageError):
         asyncio.run(relay.forward(code, Side.CONNECTOR, _message_json(message)))
+
+    assert connector.sent == [] and browser.sent == []
+
+
+def test_the_server_can_tell_the_browser_something_itself() -> None:
+    relay, code, _, browser = _paired_relay()
+
+    asyncio.run(relay.tell_browser(code, ConnectorStatusChanged(online=False)))
+
+    assert json.loads(browser.sent[0]) == {"type": "connector_status_changed", "online": False}
+
+
+def test_telling_a_session_with_no_browser_does_nothing() -> None:
+    registry = AccountSessions()
+    code = 1
+    registry.connect_connector(code, FakePeer())
+
+    asyncio.run(Relay(registry).tell_browser(code, ConnectorStatusChanged(online=True)))
+
+
+@pytest.mark.parametrize("side", [Side.BROWSER, Side.CONNECTOR])
+def test_neither_side_can_pose_as_the_server(side: Side) -> None:
+    relay, code, connector, browser = _paired_relay()
+    notice = ConnectorStatusChanged(online=True).model_dump_json()
+
+    with pytest.raises(ForbiddenMessageError):
+        asyncio.run(relay.forward(code, side, notice))
 
     assert connector.sent == [] and browser.sent == []
