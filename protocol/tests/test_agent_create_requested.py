@@ -53,3 +53,19 @@ def test_rejects_a_blank_tool_name() -> None:
 def test_rejects_the_reserved_orchestrator_name() -> None:
     with pytest.raises(ValidationError):
         AgentCreateRequested.model_validate({**_valid_fields(), "name": ORCHESTRATOR_NAME})
+
+
+def test_the_turn_limit_is_optional() -> None:
+    assert AgentCreateRequested.model_validate(_valid_fields()).max_turns is None
+
+
+def test_accepts_a_turn_limit() -> None:
+    message = AgentCreateRequested.model_validate({**_valid_fields(), "max_turns": 5})
+
+    assert message.max_turns == 5
+
+
+@pytest.mark.parametrize("bad_limit", [0, -3])
+def test_rejects_a_turn_limit_below_one(bad_limit: int) -> None:
+    with pytest.raises(ValidationError):
+        AgentCreateRequested.model_validate({**_valid_fields(), "max_turns": bad_limit})

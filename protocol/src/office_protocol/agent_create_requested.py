@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import StringConstraints, field_validator
+from pydantic import Field, StringConstraints, field_validator
 
 from office_protocol.non_empty_text import NonEmptyText
 from office_protocol.office_message import OfficeMessage
@@ -18,6 +18,8 @@ class AgentCreateRequested(OfficeMessage):
     tools: tuple[NonEmptyText, ...] = ()
     model: NonEmptyText
     instructions: NonEmptyText
+    # Stops the agent after this many agentic turns, so one task cannot run away with the bill.
+    max_turns: Annotated[int, Field(ge=1)] | None = None
 
     @field_validator("name")
     @classmethod

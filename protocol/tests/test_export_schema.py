@@ -13,6 +13,13 @@ MESSAGE_TYPES = {
     "agent_create_requested",
     "session_opened",
     "agent_replied",
+    "agents_list_requested",
+    "agents_listed",
+    "agent_created",
+    "agent_creation_failed",
+    "permission_requested",
+    "permission_answered",
+    "agent_usage_reported",
 }
 
 
@@ -69,7 +76,11 @@ def test_running_the_package_as_a_program_writes_the_schema(
 
 def test_every_message_requires_its_type_field() -> None:
     definitions = json.loads(render_schema())["$defs"]
-    messages = [definition for definition in definitions.values() if "properties" in definition]
+    messages = [
+        definition
+        for definition in definitions.values()
+        if "type" in definition.get("properties", {})
+    ]
 
     assert len(messages) == len(MESSAGE_TYPES)
     for message in messages:

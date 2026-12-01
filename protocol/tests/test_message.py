@@ -4,11 +4,19 @@ import pytest
 from pydantic import ValidationError
 
 from office_protocol.agent_create_requested import AgentCreateRequested
+from office_protocol.agent_created import AgentCreated
+from office_protocol.agent_creation_failed import AgentCreationFailed
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status import AgentStatus
 from office_protocol.agent_status_changed import AgentStatusChanged
+from office_protocol.agent_summary import AgentSummary
+from office_protocol.agent_usage_reported import AgentUsageReported
+from office_protocol.agents_list_requested import AgentsListRequested
+from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
 from office_protocol.message import parse_message
+from office_protocol.permission_answered import PermissionAnswered
+from office_protocol.permission_requested import PermissionRequested
 from office_protocol.session_opened import SessionOpened
 
 
@@ -66,3 +74,32 @@ def test_parses_an_agent_reply() -> None:
     raw = '{"type": "agent_replied", "agent_id": "chelo", "text": "done"}'
 
     assert parse_message(raw) == AgentReplied(agent_id="chelo", text="done")
+
+
+def test_parses_the_new_agent_messages() -> None:
+    summary = AgentSummary(name="mailer", description="Writes email")
+    messages = [
+        AgentsListRequested(),
+        AgentsListed(agents=(summary,)),
+        AgentCreated(agent=summary),
+        AgentCreationFailed(name="mailer", reason="It already exists"),
+    ]
+
+    for message in messages:
+        assert parse_message(message.model_dump_json()) == message
+
+
+def test_parses_the_permission_messages() -> None:
+    requested = PermissionRequested(
+        request_id="r-1", agent_id="builder", tool_name="Bash", summary="ls"
+    )
+    answered = PermissionAnswered(request_id="r-1", allowed=True)
+
+    assert parse_message(requested.model_dump_json()) == requested
+    assert parse_message(answered.model_dump_json()) == answered
+
+
+def test_parses_a_usage_report() -> None:
+    message = AgentUsageReported(agent_id="chelo", total_cost_usd=0.2, turns=3)
+
+    assert parse_message(message.model_dump_json()) == message

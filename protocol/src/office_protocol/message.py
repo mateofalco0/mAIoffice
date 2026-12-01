@@ -3,13 +3,31 @@ from typing import Annotated
 from pydantic import Field, TypeAdapter
 
 from office_protocol.agent_create_requested import AgentCreateRequested
+from office_protocol.agent_created import AgentCreated
+from office_protocol.agent_creation_failed import AgentCreationFailed
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status_changed import AgentStatusChanged
+from office_protocol.agent_usage_reported import AgentUsageReported
+from office_protocol.agents_list_requested import AgentsListRequested
+from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.permission_answered import PermissionAnswered
+from office_protocol.permission_requested import PermissionRequested
 from office_protocol.session_opened import SessionOpened
 
 Message = Annotated[
-    AgentStatusChanged | AgentReplied | ChatMessageSent | AgentCreateRequested | SessionOpened,
+    AgentStatusChanged
+    | AgentReplied
+    | ChatMessageSent
+    | AgentCreateRequested
+    | AgentsListRequested
+    | AgentsListed
+    | AgentCreated
+    | AgentCreationFailed
+    | PermissionRequested
+    | PermissionAnswered
+    | AgentUsageReported
+    | SessionOpened,
     Field(discriminator="type"),
 ]
 
