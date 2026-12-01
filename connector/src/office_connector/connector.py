@@ -1,5 +1,4 @@
 import asyncio
-import contextlib
 
 from office_protocol.message import parse_message
 from office_protocol.session_opened import SessionOpened
@@ -35,13 +34,14 @@ class Connector:
             asyncio.create_task(self._pump_server()),
             asyncio.create_task(self._pump_sessions()),
         ]
-        finished, pending = await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
-        # Either side going away ends the whole connector, so the other one is stopped.
-        for pump in pending:
-            pump.cancel()
-        for pump in pending:
-            with contextlib.suppress(asyncio.CancelledError):
-                await pump
+        try:
+            finished, _ = await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            # Either half ending, or the whole connector being cancelled, stops the other one,
+            # so nothing is left running with nobody to hear how it ends.
+            for pump in pumps:
+                pump.cancel()
+            await asyncio.gather(*pumps, return_exceptions=True)
         for pump in finished:
             pump.result()
 

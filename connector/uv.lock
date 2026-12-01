@@ -684,6 +684,7 @@ source = { editable = "." }
 dependencies = [
     { name = "mcp" },
     { name = "office-protocol" },
+    { name = "uvicorn" },
     { name = "websockets" },
 ]
 
@@ -699,6 +700,7 @@ dev = [
 requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "office-protocol", editable = "../protocol" },
+    { name = "uvicorn", specifier = ">=0.55.0" },
     { name = "websockets", specifier = ">=17.4" },
 ]
 

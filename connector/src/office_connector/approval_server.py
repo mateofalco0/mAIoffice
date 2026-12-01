@@ -9,6 +9,7 @@ from office_connector.local_port import LOCAL_HOST, find_free_port
 from office_connector.permission_decider import PermissionDecider
 from office_connector.permission_decision import PermissionDecision
 from office_connector.permission_reply import render_permission_reply
+from office_connector.unsignaled_server import unsignaled_server
 
 STARTUP_TIMEOUT_SECONDS = 10.0
 STARTUP_POLL_SECONDS = 0.05
@@ -31,8 +32,7 @@ class ApprovalServer:
         self._decider = decider
         self._port = find_free_port()
         app = self._mcp.streamable_http_app(host=LOCAL_HOST)
-        config = uvicorn.Config(app, host=LOCAL_HOST, port=self._port, log_level="warning")
-        server = uvicorn.Server(config)
+        server = unsignaled_server(app, LOCAL_HOST, self._port)
         task = asyncio.create_task(self._serve(server))
         self._uvicorn, self._task = server, task
         async with asyncio.timeout(STARTUP_TIMEOUT_SECONDS):

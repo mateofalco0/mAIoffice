@@ -129,3 +129,22 @@ def test_a_port_that_is_taken_is_reported_as_an_error_not_a_crash(
                     TIMEOUT_SECONDS,
                 )
             )
+
+
+def test_starting_the_approval_server_leaves_the_stop_signals_to_the_program(
+    tmp_path: object,
+) -> None:
+    import signal
+
+    async def scenario() -> tuple[object, object]:
+        before = signal.getsignal(signal.SIGTERM)
+        server = ApprovalServer()
+        await server.start(FakePermissionDecider(PermissionDecision(allowed=True)))
+        try:
+            return before, signal.getsignal(signal.SIGTERM)
+        finally:
+            await server.stop()
+
+    before, during = asyncio.run(asyncio.wait_for(scenario(), TIMEOUT_SECONDS))
+
+    assert during == before

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 
 import pytest
 from fake_agent_catalog import FakeAgentCatalog
@@ -94,3 +95,18 @@ def test_after_joining_it_tells_the_server_what_every_agent_is_doing_right_now()
     _run(_connector(link, FakeSessions(keep_open=True, snapshot=[working])))
 
     assert [parse_message(raw) for raw in link.sent] == [working]
+
+
+def test_cancelling_the_connector_leaves_none_of_its_halves_running() -> None:
+    async def scenario() -> int:
+        connector = _connector(FakeLink([], keep_open=True), FakeSessions(keep_open=True))
+        task = asyncio.create_task(connector.run())
+        await asyncio.sleep(0.05)
+
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+        return len([other for other in asyncio.all_tasks() if other is not asyncio.current_task()])
+
+    assert asyncio.run(asyncio.wait_for(scenario(), TIMEOUT_SECONDS)) == 0
