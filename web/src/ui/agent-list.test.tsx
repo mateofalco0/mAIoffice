@@ -12,7 +12,7 @@ describe("AgentList", () => {
     render(
       <AgentList
         selectedId="chelo"
-        onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage
+        onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage
         agents={[
           { id: "chelo", status: "idle" },
           { id: "builder", status: "working" },
@@ -30,7 +30,7 @@ describe("AgentList", () => {
     render(
       <AgentList
         selectedId="chelo"
-        onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage
+        onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage
         agents={[
           { id: "chelo", status: "idle" },
           { id: "builder", status: "idle" },
@@ -42,13 +42,13 @@ describe("AgentList", () => {
   });
 
   it("shows what each agent is for", () => {
-    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "mailer", status: "idle", description: "Writes email" }]} />);
+    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "mailer", status: "idle", description: "Writes email" }]} />);
 
     expect(screen.getByText("Writes email")).toBeTruthy();
   });
 
   it("shows the estimated spend and the turns so far", () => {
-    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "chelo", status: "idle", totalCostUsd: 0.114, turns: 2 }]} />);
+    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "chelo", status: "idle", totalCostUsd: 0.114, turns: 2 }]} />);
 
     expect(screen.getByText(/\$0\.114/)).toBeTruthy();
     expect(screen.getByText(/2 turns/)).toBeTruthy();
@@ -56,19 +56,19 @@ describe("AgentList", () => {
   });
 
   it("says turn, not turns, for a single one", () => {
-    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "chelo", status: "idle", totalCostUsd: 0.01, turns: 1 }]} />);
+    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "chelo", status: "idle", totalCostUsd: 0.01, turns: 1 }]} />);
 
     expect(screen.getByText(/1 turn(?!s)/)).toBeTruthy();
   });
 
   it("shows no spend for an agent that has not reported any", () => {
-    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "chelo", status: "idle" }]} />);
+    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "chelo", status: "idle" }]} />);
 
     expect(screen.queryByText(/estimated/i)).toBeNull();
   });
 
   it("counts zero turns when only the cost is known", () => {
-    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "chelo", status: "idle", totalCostUsd: 0 }]} />);
+    render(<AgentList selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage agents={[{ id: "chelo", status: "idle", totalCostUsd: 0 }]} />);
 
     expect(screen.getByText(/0 turns/)).toBeTruthy();
   });
@@ -80,7 +80,7 @@ describe("AgentList", () => {
         selectedId="chelo"
         onSelect={onSelect}
         onDismiss={vi.fn()}
-        onNewConversation={vi.fn()}
+        onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()}
         sectors={SECTORS} canManage
         agents={[
           { id: "chelo", status: "idle" },
@@ -98,7 +98,7 @@ describe("AgentList", () => {
     render(
       <AgentList
         selectedId="mailer"
-        onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage
+        onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage
         agents={[
           { id: "chelo", status: "idle" },
           { id: "mailer", status: "idle" },
@@ -117,7 +117,7 @@ describe("AgentList", () => {
     ] as const;
 
     it("offers to dismiss every agent except chelo", () => {
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
 
       expect(screen.getAllByRole("button", { name: /^Dismiss/ })).toHaveLength(1);
       expect(screen.getByRole("button", { name: "Dismiss mailer" })).toBeTruthy();
@@ -125,7 +125,7 @@ describe("AgentList", () => {
 
     it("asks once more before deleting, and says it cannot be undone", () => {
       const onDismiss = vi.fn();
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={onDismiss} onNewConversation={vi.fn()} sectors={SECTORS} canManage />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={onDismiss} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
 
       fireEvent.click(screen.getByRole("button", { name: "Dismiss mailer" }));
 
@@ -135,7 +135,7 @@ describe("AgentList", () => {
     });
 
     it("closes the question once the user has answered it", () => {
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
 
       fireEvent.click(screen.getByRole("button", { name: "Dismiss mailer" }));
       fireEvent.click(screen.getByRole("button", { name: "Yes, delete it" }));
@@ -145,7 +145,7 @@ describe("AgentList", () => {
 
     it("closes the question with its own close button too", () => {
       const onDismiss = vi.fn();
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={onDismiss} onNewConversation={vi.fn()} sectors={SECTORS} canManage />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={onDismiss} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
 
       fireEvent.click(screen.getByRole("button", { name: "Dismiss mailer" }));
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -156,7 +156,7 @@ describe("AgentList", () => {
 
     it("dismisses the agent once the user confirms", () => {
       const onDismiss = vi.fn();
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={onDismiss} onNewConversation={vi.fn()} sectors={SECTORS} canManage />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={onDismiss} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
 
       fireEvent.click(screen.getByRole("button", { name: "Dismiss mailer" }));
       fireEvent.click(screen.getByRole("button", { name: "Yes, delete it" }));
@@ -166,7 +166,7 @@ describe("AgentList", () => {
 
     it("does nothing when the user changes their mind", () => {
       const onDismiss = vi.fn();
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={onDismiss} onNewConversation={vi.fn()} sectors={SECTORS} canManage />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={onDismiss} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
 
       fireEvent.click(screen.getByRole("button", { name: "Dismiss mailer" }));
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -176,7 +176,7 @@ describe("AgentList", () => {
     });
 
     it("cannot dismiss while the connector is away", () => {
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage={false} />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage={false} />);
 
       expect(screen.getByRole("button", { name: "Dismiss mailer" }).hasAttribute("disabled")).toBe(true);
     });
@@ -189,14 +189,14 @@ describe("AgentList", () => {
     ] as const;
 
     it("offers it for every agent, chelo included", () => {
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
 
       expect(screen.getAllByRole("button", { name: /^New conversation/ })).toHaveLength(2);
     });
 
     it("asks for it with the agent's name", () => {
       const onNewConversation = vi.fn();
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={onNewConversation} sectors={SECTORS} canManage />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={onNewConversation} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
 
       fireEvent.click(screen.getByRole("button", { name: "New conversation with mailer" }));
 
@@ -204,7 +204,7 @@ describe("AgentList", () => {
     });
 
     it("cannot be asked for while the connector is away", () => {
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage={false} />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage={false} />);
 
       expect(screen.getByRole("button", { name: "New conversation with chelo" }).hasAttribute("disabled")).toBe(true);
     });
@@ -212,7 +212,7 @@ describe("AgentList", () => {
 
   describe("where each agent works and how full its context is", () => {
     function renderList(agents: readonly AgentView[]): void {
-      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} sectors={SECTORS} canManage />);
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
     }
 
     it("names the sector of each agent, and none for chelo", () => {
@@ -251,6 +251,71 @@ describe("AgentList", () => {
       renderList([{ id: "chelo", status: "idle", contextTokens: 5000, contextWindow: 0 }]);
 
       expect(screen.queryByRole("meter")).toBeNull();
+    });
+  });
+
+  describe("teaching", () => {
+    const agents = [
+      { id: "chelo", status: "idle" },
+      { id: "mailer", status: "idle" },
+    ] as const;
+
+    it("offers to teach every agent except chelo", () => {
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
+
+      expect(screen.getAllByRole("button", { name: /^Teach/ })).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Teach mailer" })).toBeTruthy();
+    });
+
+    it("asks to teach the agent that was picked", () => {
+      const onTeach = vi.fn();
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={onTeach} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Teach mailer" }));
+
+      expect(onTeach).toHaveBeenCalledExactlyOnceWith("mailer");
+    });
+
+    it("cannot teach while the connector is away", () => {
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={[]} onToggleSound={vi.fn()} sectors={SECTORS} canManage={false} />);
+
+      expect(screen.getByRole("button", { name: "Teach mailer" }).hasAttribute("disabled")).toBe(true);
+    });
+  });
+
+  describe("the sound when an agent finishes", () => {
+    const agents = [
+      { id: "chelo", status: "idle" },
+      { id: "mailer", status: "idle" },
+    ] as const;
+
+    function renderWith(muted: readonly string[], onToggleSound = vi.fn()): void {
+      render(<AgentList agents={agents} selectedId="chelo" onSelect={vi.fn()} onDismiss={vi.fn()} onNewConversation={vi.fn()} onTeach={vi.fn()} mutedAgents={muted} onToggleSound={onToggleSound} sectors={SECTORS} canManage />);
+    }
+
+    it("has a button for every agent, chelo included, saying it is on", () => {
+      renderWith([]);
+
+      expect(screen.getByRole("button", { name: "Mute sound for chelo" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Mute sound for mailer" }).getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("says when an agent is muted", () => {
+      renderWith(["mailer"]);
+
+      const button = screen.getByRole("button", { name: "Unmute sound for mailer" });
+
+      expect(button.getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByRole("button", { name: "Mute sound for chelo" })).toBeTruthy();
+    });
+
+    it("toggles the sound of the agent it belongs to", () => {
+      const onToggleSound = vi.fn();
+      renderWith([], onToggleSound);
+
+      fireEvent.click(screen.getByRole("button", { name: "Mute sound for mailer" }));
+
+      expect(onToggleSound).toHaveBeenCalledExactlyOnceWith("mailer");
     });
   });
 });

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { toCreateRequest, validateAgentDraft, type AgentDraft } from "./agent-draft";
+import type { AgentView } from "./agent-view";
+import {
+  draftFromAgent,
+  toCreateRequest,
+  toUpdateRequest,
+  validateAgentDraft,
+  type AgentDraft,
+} from "./agent-draft";
 
 function draft(changes: Partial<AgentDraft> = {}): AgentDraft {
   return {
@@ -7,11 +14,11 @@ function draft(changes: Partial<AgentDraft> = {}): AgentDraft {
     description: "Reviews pull requests",
     model: "haiku",
     toolPreset: "read-only",
+    currentTools: [],
     maxTurns: "",
     instructions: "Review the diff and list problems.",
     sector: 0,
-    connectors: false,
-    freshEachTask: false,
+    connectors: [],
     ...changes,
   };
 }
@@ -54,7 +61,7 @@ describe("validateAgentDraft", () => {
   });
 });
 
-describe("the sector, connected apps and fresh starts", () => {
+describe("the sector and the connected apps", () => {
   it.each([-1, 4, 1.5])("rejects the sector %j", (sector) => {
     expect(validateAgentDraft(draft({ sector }))).toEqual(["Pick one of the four sectors."]);
   });
@@ -63,14 +70,14 @@ describe("the sector, connected apps and fresh starts", () => {
     expect(validateAgentDraft(draft({ sector }))).toEqual([]);
   });
 
-  it("asks for them in the request", () => {
-    const request = toCreateRequest(draft({ sector: 2, connectors: true, freshEachTask: true }));
+  it("asks for the sector and the connected apps in the request", () => {
+    const request = toCreateRequest(draft({ sector: 2, connectors: ["gmail", "google-sheets"] }));
 
-    expect(request).toMatchObject({ sector: 2, connectors: true, fresh_each_task: true });
+    expect(request).toMatchObject({ sector: 2, connectors: ["gmail", "google-sheets"] });
   });
 
-  it("takes none of them unless asked", () => {
-    expect(toCreateRequest(draft())).toMatchObject({ sector: 0, connectors: false, fresh_each_task: false });
+  it("takes no connected apps unless asked", () => {
+    expect(toCreateRequest(draft())).toMatchObject({ sector: 0, connectors: [] });
   });
 });
 
@@ -85,8 +92,7 @@ describe("toCreateRequest", () => {
       instructions: "Review the diff and list problems.",
       max_turns: 5,
       sector: 0,
-      connectors: false,
-      fresh_each_task: false,
+      connectors: [],
     });
   });
 
@@ -108,5 +114,92 @@ describe("toCreateRequest", () => {
       "Edit",
       "Write",
     ]);
+  });
+});
+
+
+describe("draftFromAgent", () => {
+  const mailer: AgentView = {
+    id: "mailer",
+    status: "idle",
+    description: "Writes email",
+    sector: 2,
+    model: "haiku",
+    tools: ["Grep", "Read", "Glob"],
+    instructions: "Draft emails.",
+    maxTurns: 5,
+    connectors: ["gmail"],
+  };
+
+  it("fills the form with what the agent was made from", () => {
+    expect(draftFromAgent(mailer)).toEqual({
+      name: "mailer",
+      description: "Writes email",
+      model: "haiku",
+      toolPreset: "read-only",
+      currentTools: ["Grep", "Read", "Glob"],
+      maxTurns: "5",
+      instructions: "Draft emails.",
+      sector: 2,
+      connectors: ["gmail"],
+    });
+  });
+
+  it("recognises the tools of a preset whatever order they are in", () => {
+    expect(draftFromAgent({ ...mailer, tools: ["Edit", "Write", "Read", "Grep", "Glob"] }).toolPreset).toBe("edit");
+  });
+
+  it("says every tool for an agent with no tools listed", () => {
+    expect(draftFromAgent({ ...mailer, tools: [] }).toolPreset).toBe("all");
+  });
+
+  it("keeps the tools of an agent whose list matches no preset", () => {
+    const draft = draftFromAgent({ ...mailer, tools: ["Read", "Bash"] });
+
+    expect(draft.toolPreset).toBe("current");
+    expect(draft.currentTools).toEqual(["Read", "Bash"]);
+  });
+
+  it("starts from sensible values for an agent written by hand that says little", () => {
+    const draft = draftFromAgent({ id: "hand", status: "idle" });
+
+    expect(draft).toMatchObject({
+      name: "hand",
+      description: "",
+      model: "sonnet",
+      toolPreset: "all",
+      maxTurns: "",
+      instructions: "",
+      sector: 0,
+      connectors: [],
+    });
+  });
+});
+
+describe("toUpdateRequest", () => {
+  it("asks to rewrite the agent with everything in the form", () => {
+    const request = toUpdateRequest(draft({ sector: 3, connectors: ["gmail"], maxTurns: "4" }));
+
+    expect(request).toEqual({
+      type: "agent_update_requested",
+      name: "code-reviewer",
+      description: "Reviews pull requests",
+      tools: ["Read", "Grep", "Glob"],
+      model: "haiku",
+      instructions: "Review the diff and list problems.",
+      max_turns: 4,
+      sector: 3,
+      connectors: ["gmail"],
+    });
+  });
+
+  it("keeps the tools of an agent whose list matched no preset", () => {
+    const request = toUpdateRequest(draft({ toolPreset: "current", currentTools: ["Read", "Bash"] }));
+
+    expect(request.tools).toEqual(["Read", "Bash"]);
+  });
+
+  it("keeps them when creating from such a draft too", () => {
+    expect(toCreateRequest(draft({ toolPreset: "current", currentTools: ["Bash"] })).tools).toEqual(["Bash"]);
   });
 });

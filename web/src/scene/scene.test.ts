@@ -77,11 +77,11 @@ describe("the scene", () => {
   });
 
   it("shares desks once every desk of a room is taken", () => {
-    const crowd = Array.from({ length: 5 }, (_, index) => agent(`agent-${String(index)}`, 1));
+    const crowd = Array.from({ length: 6 }, (_, index) => agent(`agent-${String(index)}`, 1));
 
     const scene = syncScene(emptyScene(), crowd);
 
-    expect(only(scene.characters, "agent-4").desk).toEqual(deskPosition(1, 0));
+    expect(only(scene.characters, "agent-5").desk).toEqual(deskPosition(1, 0));
   });
 
   it("moves an agent to its new room when its sector changes", () => {

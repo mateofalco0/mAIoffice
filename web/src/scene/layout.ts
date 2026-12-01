@@ -1,3 +1,5 @@
+import { DESKS_PER_SECTOR } from "../domain/sectors";
+
 export interface Point {
   readonly x: number;
   readonly y: number;
@@ -16,7 +18,7 @@ export const SCENE_HEIGHT = 320;
 export const WALL_HEIGHT = 32;
 export const DESK_WIDTH = 32;
 export const DESK_HEIGHT = 14;
-export const DESKS_PER_ROOM = 2 * 2;
+export const DESKS_PER_ROOM = DESKS_PER_SECTOR;
 export const ROOM_WIDTH = 184;
 export const ROOM_HEIGHT = 116;
 export const WALL_THICKNESS = 3;
@@ -26,8 +28,8 @@ export const DOOR: Point = { x: 236, y: 304 };
 // Chelo sits in the lobby in the middle, with a room in every corner around it.
 export const BOSS_DESK: Point = { x: 224, y: 168 };
 
-const FIRST_DESK_X = 20;
-const DESK_COLUMN_SPACING = 84;
+const FIRST_DESK_X = 16;
+const DESK_COLUMN_SPACING = 56;
 const FIRST_DESK_ROW_Y = 30;
 const SECOND_DESK_ROW_Y = 78;
 // The doorway is level with the gap between the two rows of desks, so nobody walks through one.
@@ -36,7 +38,8 @@ const LOBBY_LANE_LEFT_X = 200;
 const LOBBY_LANE_RIGHT_X = 280;
 const STEP_INSIDE = 8;
 const LANE_BESIDE_DESK = 8;
-const COLUMNS = 2;
+// Three desks in the front row and the rest behind them.
+const COLUMNS = 3;
 
 // The corners in order: top left, top right, bottom left, bottom right.
 export function roomOf(sector: number): Room {

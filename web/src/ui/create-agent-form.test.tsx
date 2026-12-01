@@ -38,8 +38,7 @@ describe("CreateAgentForm", () => {
       instructions: "Review the diff.",
       max_turns: null,
       sector: 0,
-      connectors: false,
-      fresh_each_task: false,
+      connectors: [],
     });
   });
 
@@ -95,27 +94,27 @@ describe("CreateAgentForm", () => {
 
       const options = screen.getAllByRole("option").map((option) => option.textContent);
 
-      expect(options).toContain("Development (1 of 4)");
-      expect(options).toContain("Documents (3 of 4)");
+      expect(options).toContain("Development (1 of 5)");
+      expect(options).toContain("Documents (3 of 5)");
     });
 
     it("counts a sector it has no number for as having no desks taken", () => {
       render(<CreateAgentForm canCreate onCreate={vi.fn()} sectors={SECTORS} occupancy={[]} />);
 
-      expect(screen.getByRole("option", { name: "General (0 of 4)" })).toBeTruthy();
+      expect(screen.getByRole("option", { name: "General (0 of 5)" })).toBeTruthy();
     });
 
     it("does not let the user pick a sector that has no free desk", () => {
-      render(<CreateAgentForm canCreate onCreate={vi.fn()} sectors={SECTORS} occupancy={[4, 0, 0, 0]} />);
+      render(<CreateAgentForm canCreate onCreate={vi.fn()} sectors={SECTORS} occupancy={[5, 0, 0, 0]} />);
 
-      const full = screen.getByRole<HTMLOptionElement>("option", { name: "Development (4 of 4)" });
+      const full = screen.getByRole<HTMLOptionElement>("option", { name: "Development (5 of 5)" });
 
       expect(full.disabled).toBe(true);
     });
 
     it("starts on the first sector that has room", () => {
       const onCreate = vi.fn();
-      render(<CreateAgentForm canCreate onCreate={onCreate} sectors={SECTORS} occupancy={[4, 4, 1, 0]} />);
+      render(<CreateAgentForm canCreate onCreate={onCreate} sectors={SECTORS} occupancy={[5, 5, 1, 0]} />);
 
       fillValidDraft();
       submit();
@@ -134,32 +133,54 @@ describe("CreateAgentForm", () => {
       expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ sector: 3 }));
     });
 
-    it("keeps the connected apps and the fresh start off unless the user asks", () => {
+    it("keeps every connected app off unless the user asks", () => {
       render(<CreateAgentForm canCreate onCreate={vi.fn()} sectors={SECTORS} occupancy={EMPTY} />);
 
-      expect(screen.getByLabelText<HTMLInputElement>("Connected apps (Gmail, Drive)").checked).toBe(false);
-      expect(screen.getByLabelText<HTMLInputElement>("Start fresh after each task").checked).toBe(false);
+      expect(screen.getByText("Connected apps: None")).toBeTruthy();
     });
 
-    it("sends the connected apps and the fresh start when the user asks for them", () => {
+    it("sends the connected apps the user ticked", () => {
       const onCreate = vi.fn();
       render(<CreateAgentForm canCreate onCreate={onCreate} sectors={SECTORS} occupancy={EMPTY} />);
 
       fillValidDraft();
-      fireEvent.click(screen.getByLabelText("Connected apps (Gmail, Drive)"));
-      fireEvent.click(screen.getByLabelText("Start fresh after each task"));
+      fireEvent.click(screen.getByLabelText("Google Sheets"));
+      fireEvent.click(screen.getByLabelText("Gmail"));
       submit();
 
       expect(onCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ connectors: true, fresh_each_task: true }),
+        expect.objectContaining({ connectors: ["gmail", "google-sheets"] }),
       );
     });
 
-    it("says what each extra costs or saves", () => {
+    it("clears the ticked apps after creating an agent", () => {
       render(<CreateAgentForm canCreate onCreate={vi.fn()} sectors={SECTORS} occupancy={EMPTY} />);
 
-      expect(screen.getByText(/costs context in every session/i)).toBeTruthy();
-      expect(screen.getByText(/saves tokens on long jobs/i)).toBeTruthy();
+      fillValidDraft();
+      fireEvent.click(screen.getByLabelText("Gmail"));
+      submit();
+
+      expect(screen.getByText("Connected apps: None")).toBeTruthy();
+    });
+  });
+
+  describe("the explanations", () => {
+    it("says what the description is for", () => {
+      render(<CreateAgentForm canCreate onCreate={vi.fn()} sectors={SECTORS} occupancy={EMPTY} />);
+
+      expect(screen.getByText(/chelo reads this to decide who gets each job/i)).toBeTruthy();
+    });
+
+    it("says what the instructions are for", () => {
+      render(<CreateAgentForm canCreate onCreate={vi.fn()} sectors={SECTORS} occupancy={EMPTY} />);
+
+      expect(screen.getByText(/what the agent is told every time it starts a task/i)).toBeTruthy();
+    });
+
+    it("says that every task starts from an empty conversation", () => {
+      render(<CreateAgentForm canCreate onCreate={vi.fn()} sectors={SECTORS} occupancy={EMPTY} />);
+
+      expect(screen.getByText(/every task starts with an empty conversation/i)).toBeTruthy();
     });
   });
 });

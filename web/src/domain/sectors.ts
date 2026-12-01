@@ -2,8 +2,9 @@ import type { AgentView } from "./agent-view";
 import { ORCHESTRATOR_ID } from "./orchestrator";
 
 export const SECTOR_COUNT = 4;
+// The five agents of the cheloassistant flow: context, spec-writer, builder, reviewer, approver.
 // Each room is drawn with this many desks.
-export const DESKS_PER_SECTOR = 4;
+export const DESKS_PER_SECTOR = 5;
 
 // How many desks are taken in each sector. Chelo sits in the middle, so is in none of them.
 export function occupancyOf(agents: readonly AgentView[]): number[] {

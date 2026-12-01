@@ -1,7 +1,33 @@
 import { describe, expect, it } from "vitest";
+import type { AgentSummary } from "../protocol/messages";
 import { ORCHESTRATOR_ID } from "./orchestrator";
 import { applyServerMessage, recordUserMessage } from "./office-reducer";
 import { initialOfficeState } from "./office-state";
+
+// An agent as the connector lists it, with the parts the test does not care about filled in.
+function summary(changes: Partial<AgentSummary> = {}): AgentSummary {
+  return {
+    name: "mailer",
+    description: "Writes email",
+    sector: 0,
+    model: "sonnet",
+    tools: ["Read"],
+    instructions: "Draft emails.",
+    max_turns: null,
+    connectors: [],
+    ...changes,
+  };
+}
+
+// What an agent built by summary() looks like once the page holds it.
+const DEFINITION = {
+  description: "Writes email",
+  sector: 0,
+  model: "sonnet",
+  tools: ["Read"],
+  instructions: "Draft emails.",
+  connectors: [],
+};
 
 describe("the office", () => {
   it("always starts with chelo, the orchestrator, idle", () => {
@@ -91,7 +117,7 @@ describe("the office", () => {
   });
 
   describe("agents the connector reports", () => {
-    const mailer = { name: "mailer", description: "Writes email", sector: 0 };
+    const mailer = summary();
 
     it("adds the listed agents as idle, with their description", () => {
       const state = applyServerMessage(initialOfficeState(), {
@@ -101,7 +127,7 @@ describe("the office", () => {
 
       expect(state.agents).toEqual([
         { id: "chelo", status: "idle" },
-        { id: "mailer", status: "idle", description: "Writes email", sector: 0 },
+        { id: "mailer", status: "idle", ...DEFINITION },
       ]);
     });
 
@@ -114,14 +140,14 @@ describe("the office", () => {
 
       const state = applyServerMessage(working, { type: "agents_listed", agents: [mailer] });
 
-      expect(state.agents[1]).toEqual({ id: "mailer", status: "working", description: "Writes email", sector: 0 });
+      expect(state.agents[1]).toEqual({ id: "mailer", status: "working", ...DEFINITION });
     });
 
     it("adds a created agent and says so in the chat", () => {
       const state = applyServerMessage(initialOfficeState(), { type: "agent_created", agent: mailer });
 
       expect(state.agents.map((agent) => agent.id)).toEqual(["chelo", "mailer"]);
-      expect(state.chat).toEqual([{ author: "system", agentId: "mailer", text: "Agent mailer was created." }]);
+      expect(state.chat).toEqual([{ author: "system", agentId: "chelo", text: "Agent mailer was created." }]);
     });
 
     it("takes a dismissed agent out of the office, with what it was waiting for, and says so", () => {
@@ -155,6 +181,70 @@ describe("the office", () => {
       expect(state.permissions).toHaveLength(1);
     });
 
+    it("keeps the definition of a listed agent, so it can be taught again", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agents_listed",
+        agents: [summary({ model: "haiku", tools: ["Read", "Grep"], max_turns: 4, connectors: ["gmail"] })],
+      });
+
+      expect(state.agents[1]).toMatchObject({
+        model: "haiku",
+        tools: ["Read", "Grep"],
+        instructions: "Draft emails.",
+        maxTurns: 4,
+        connectors: ["gmail"],
+      });
+    });
+
+    it("has no turn limit for an agent that was listed without one", () => {
+      const state = applyServerMessage(initialOfficeState(), { type: "agents_listed", agents: [summary()] });
+
+      expect(state.agents[1]?.maxTurns).toBeUndefined();
+    });
+
+    it("replaces what an agent was with what it was taught, and says so", () => {
+      const before = applyServerMessage(initialOfficeState(), { type: "agent_created", agent: summary() });
+
+      const state = applyServerMessage(before, {
+        type: "agent_updated",
+        agent: summary({ description: "Writes careful email", sector: 2, instructions: "Be short." }),
+      });
+
+      expect(state.agents[1]).toMatchObject({
+        id: "mailer",
+        description: "Writes careful email",
+        sector: 2,
+        instructions: "Be short.",
+      });
+      expect(state.chat.at(-1)).toEqual({ author: "system", agentId: "chelo", text: "Agent mailer was updated." });
+    });
+
+    it("keeps what an agent is doing when it is taught", () => {
+      const working = applyServerMessage(
+        applyServerMessage(initialOfficeState(), { type: "agent_created", agent: summary() }),
+        { type: "agent_status_changed", agent_id: "mailer", status: "working" },
+      );
+
+      const state = applyServerMessage(working, { type: "agent_updated", agent: summary({ description: "New" }) });
+
+      expect(state.agents[1]?.status).toBe("working");
+    });
+
+    it("explains in the chat why an agent could not be taught", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agent_update_failed",
+        name: "mailer",
+        reason: "That sector is full: every desk in it is taken.",
+      });
+
+      expect(state.chat.at(-1)).toEqual({
+        author: "system",
+        agentId: "mailer",
+        text: "Agent mailer could not be updated: That sector is full: every desk in it is taken.",
+        everywhere: true,
+      });
+    });
+
     it("remembers the names of the four sectors", () => {
       const state = applyServerMessage(initialOfficeState(), {
         type: "sectors_listed",
@@ -167,7 +257,7 @@ describe("the office", () => {
     it("places a listed agent in its sector", () => {
       const state = applyServerMessage(initialOfficeState(), {
         type: "agents_listed",
-        agents: [{ name: "mailer", description: "Writes email", sector: 3 }],
+        agents: [summary({ sector: 3 })],
       });
 
       expect(state.agents[1]).toMatchObject({ id: "mailer", sector: 3 });
@@ -176,7 +266,7 @@ describe("the office", () => {
     it("places a created agent in the sector it was made for", () => {
       const state = applyServerMessage(initialOfficeState(), {
         type: "agent_created",
-        agent: { name: "mailer", description: "Writes email", sector: 2 },
+        agent: summary({ sector: 2 }),
       });
 
       expect(state.agents[1]).toMatchObject({ id: "mailer", sector: 2 });
@@ -221,12 +311,28 @@ describe("the office", () => {
 
       const state = applyServerMessage(working, { type: "conversation_reset", agent_id: "mailer" });
 
-      expect(state.agents[1]).toEqual({ id: "mailer", status: "idle", description: "Writes email", sector: 0 });
+      expect(state.agents[1]).toEqual({ id: "mailer", status: "idle", ...DEFINITION });
       expect(state.permissions).toEqual([]);
       expect(state.chat.at(-1)).toEqual({
         author: "system",
         agentId: "mailer",
         text: "Started a fresh conversation with mailer.",
+      });
+    });
+
+    it("keeps what an agent was made from when it starts a fresh conversation", () => {
+      const created = applyServerMessage(initialOfficeState(), {
+        type: "agent_created",
+        agent: summary({ model: "haiku", max_turns: 3, connectors: ["gmail"] }),
+      });
+
+      const state = applyServerMessage(created, { type: "conversation_reset", agent_id: "mailer" });
+
+      expect(state.agents[1]).toMatchObject({
+        model: "haiku",
+        instructions: "Draft emails.",
+        maxTurns: 3,
+        connectors: ["gmail"],
       });
     });
 
@@ -266,7 +372,36 @@ describe("the office", () => {
         author: "system",
         agentId: "mailer",
         text: "Agent mailer could not be dismissed: The agent file could not be deleted: Permission denied.",
+        everywhere: true,
       });
+    });
+
+    it("shows a failed creation in every conversation, because there is no agent to show it under", () => {
+      const state = applyServerMessage(initialOfficeState(), {
+        type: "agent_creation_failed",
+        name: "mailer",
+        reason: "An agent with that name already exists.",
+      });
+
+      expect(state.chat.at(-1)).toMatchObject({ author: "system", everywhere: true });
+    });
+
+    it("forgets the conversation of an agent that was dismissed, and says so in chelo's", () => {
+      const talked = recordUserMessage(
+        applyServerMessage(initialOfficeState(), { type: "agent_created", agent: summary() }),
+        "mailer",
+        "check my inbox",
+      );
+      const withChelo = recordUserMessage(talked, "chelo", "hello");
+
+      const state = applyServerMessage(withChelo, { type: "agent_dismissed", name: "mailer" });
+
+      expect(state.chat.filter((entry) => entry.agentId === "mailer")).toEqual([]);
+      expect(state.chat.filter((entry) => entry.agentId === "chelo").map((entry) => entry.text)).toEqual([
+        "Agent mailer was created.",
+        "hello",
+        "Agent mailer was dismissed.",
+      ]);
     });
 
     it("explains in the chat why an agent could not be created", () => {
@@ -281,6 +416,7 @@ describe("the office", () => {
           author: "system",
           agentId: "mailer",
           text: "Agent mailer could not be created: An agent with that name already exists.",
+          everywhere: true,
         },
       ]);
       expect(state.agents).toHaveLength(1);

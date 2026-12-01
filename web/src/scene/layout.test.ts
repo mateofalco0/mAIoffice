@@ -73,7 +73,7 @@ describe("the office rooms", () => {
 });
 
 describe("the desks", () => {
-  it("fits four desks, with their monitors and name plates, inside every room", () => {
+  it("fits five desks, with their monitors and name plates, inside every room", () => {
     for (const sector of SECTORS) {
       const room = roomOf(sector);
       for (const slot of SLOTS) {
@@ -96,6 +96,15 @@ describe("the desks", () => {
     );
 
     expect(new Set(places).size).toBe(SECTORS.length * DESKS_PER_ROOM);
+  });
+
+  it("has five desks in a room, three in the front row and two behind", () => {
+    const rows = SLOTS.map((slot) => deskPosition(0, slot).y);
+
+    expect(DESKS_PER_ROOM).toBe(5);
+    expect(rows.slice(0, 3)).toEqual([rows[0], rows[0], rows[0]]);
+    expect(rows.slice(3)).toEqual([rows[3], rows[3]]);
+    expect(rows[3]).toBeGreaterThan(rows[0] ?? 0);
   });
 
   it("starts a room over when it has more agents than desks", () => {

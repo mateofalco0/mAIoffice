@@ -1,5 +1,5 @@
 import type { AgentView } from "./agent-view";
-import type { PermissionOutcome } from "../protocol/messages";
+import type { AgentSummary, PermissionOutcome } from "../protocol/messages";
 import type { ChatEntry } from "./chat-entry";
 import type { OfficeState } from "./office-state";
 import { ORCHESTRATOR_ID } from "./orchestrator";
@@ -25,11 +25,30 @@ function upsertAgent(
 // The spend, turns and context belonged to the conversation that ended, so a new one starts from
 // none.
 function withoutSpend(agent: AgentView): AgentView {
+  const { id, description, sector, model, tools, instructions, maxTurns, connectors } = agent;
   return {
-    id: agent.id,
+    id,
     status: "idle",
-    ...(agent.description !== undefined && { description: agent.description }),
-    ...(agent.sector !== undefined && { sector: agent.sector }),
+    ...(description !== undefined && { description }),
+    ...(sector !== undefined && { sector }),
+    ...(model !== undefined && { model }),
+    ...(tools !== undefined && { tools }),
+    ...(instructions !== undefined && { instructions }),
+    ...(maxTurns !== undefined && { maxTurns }),
+    ...(connectors !== undefined && { connectors }),
+  };
+}
+
+// What a listed agent says about itself, as the fields the page keeps for it.
+function definitionOf(listed: AgentSummary): AgentChange {
+  return {
+    description: listed.description,
+    sector: listed.sector,
+    model: listed.model,
+    tools: listed.tools,
+    instructions: listed.instructions,
+    connectors: listed.connectors,
+    ...(listed.max_turns !== null && { maxTurns: listed.max_turns }),
   };
 }
 
@@ -54,7 +73,7 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
         ...state,
         agents: message.agents.reduce(
           (agents, listed) =>
-            upsertAgent(agents, listed.name, { description: listed.description, sector: listed.sector }),
+            upsertAgent(agents, listed.name, definitionOf(listed)),
           state.agents,
         ),
       };
@@ -62,18 +81,36 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
       return withEntry(
         {
           ...state,
+          agents: upsertAgent(state.agents, message.agent.name, definitionOf(message.agent)),
+        },
+        // What the office does is told in chelo's conversation, which is the office's own.
+        { author: "system", agentId: ORCHESTRATOR_ID, text: `Agent ${message.agent.name} was created.` },
+      );
+    case "agent_updated":
+      return withEntry(
+        {
+          ...state,
           agents: upsertAgent(state.agents, message.agent.name, {
-            description: message.agent.description,
-            sector: message.agent.sector,
+            ...definitionOf(message.agent),
+            // A limit that was taken away must not linger from what the agent was before.
+            maxTurns: message.agent.max_turns ?? undefined,
           }),
         },
-        { author: "system", agentId: message.agent.name, text: `Agent ${message.agent.name} was created.` },
+        { author: "system", agentId: ORCHESTRATOR_ID, text: `Agent ${message.agent.name} was updated.` },
       );
+    case "agent_update_failed":
+      return withEntry(state, {
+        author: "system",
+        agentId: message.name,
+        text: `Agent ${message.name} could not be updated: ${message.reason}`,
+        everywhere: true,
+      });
     case "agent_creation_failed":
       return withEntry(state, {
         author: "system",
         agentId: message.name,
         text: `Agent ${message.name} could not be created: ${message.reason}`,
+        everywhere: true,
       });
     case "conversation_reset":
       return withEntry(
@@ -92,6 +129,8 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
           ...state,
           agents: state.agents.filter((agent) => agent.id !== message.name),
           permissions: state.permissions.filter((prompt) => prompt.agentId !== message.name),
+          // Dismissing deletes the agent everywhere, its conversation included.
+          chat: state.chat.filter((entry) => entry.agentId !== message.name),
         },
         { author: "system", agentId: ORCHESTRATOR_ID, text: `Agent ${message.name} was dismissed.` },
       );
@@ -100,6 +139,7 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
         author: "system",
         agentId: message.name,
         text: `Agent ${message.name} could not be dismissed: ${message.reason}`,
+        everywhere: true,
       });
     case "sectors_listed":
       return { ...state, sectors: message.names };

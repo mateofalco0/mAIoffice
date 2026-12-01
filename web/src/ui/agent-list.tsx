@@ -48,6 +48,10 @@ interface AgentListProps {
   readonly onSelect: (agentId: string) => void;
   readonly onDismiss: (agentId: string) => void;
   readonly onNewConversation: (agentId: string) => void;
+  readonly onTeach: (agentId: string) => void;
+  // The agents that stay quiet when they finish, and how to change that for one of them.
+  readonly mutedAgents: readonly string[];
+  readonly onToggleSound: (agentId: string) => void;
   // The name of each room, for saying where an agent works.
   readonly sectors: readonly string[];
   readonly canManage: boolean;
@@ -59,6 +63,9 @@ export function AgentList({
   onSelect,
   onDismiss,
   onNewConversation,
+  onTeach,
+  mutedAgents,
+  onToggleSound,
   sectors,
   canManage,
 }: AgentListProps) {
@@ -102,6 +109,28 @@ export function AgentList({
                 >
                   New conversation
                 </button>
+                <button
+                  type="button"
+                  aria-label={`${mutedAgents.includes(agent.id) ? "Unmute" : "Mute"} sound for ${agent.id}`}
+                  aria-pressed={mutedAgents.includes(agent.id)}
+                  onClick={() => {
+                    onToggleSound(agent.id);
+                  }}
+                >
+                  {mutedAgents.includes(agent.id) ? "Sound off" : "Sound on"}
+                </button>
+                {!isBoss && (
+                  <button
+                    type="button"
+                    aria-label={`Teach ${agent.id}`}
+                    disabled={!canManage}
+                    onClick={() => {
+                      onTeach(agent.id);
+                    }}
+                  >
+                    Teach
+                  </button>
+                )}
                 {!isBoss && (
                   <button
                     type="button"

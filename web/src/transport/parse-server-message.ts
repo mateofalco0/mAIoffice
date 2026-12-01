@@ -31,6 +31,11 @@ interface ListedAgent {
   readonly name: string;
   readonly description: string;
   readonly sector?: number;
+  readonly model?: string;
+  readonly tools?: readonly string[];
+  readonly instructions?: string;
+  readonly max_turns?: number | null;
+  readonly connectors?: AgentSummary["connectors"];
 }
 
 function isAgentSummary(value: unknown): value is ListedAgent {
@@ -38,17 +43,45 @@ function isAgentSummary(value: unknown): value is ListedAgent {
     isRecord(value) &&
     isText(value.name) &&
     isText(value.description) &&
-    (value.sector === undefined || isSector(value.sector))
+    (value.sector === undefined || isSector(value.sector)) &&
+    (value.model === undefined || typeof value.model === "string") &&
+    (value.tools === undefined || isTextList(value.tools)) &&
+    (value.instructions === undefined || typeof value.instructions === "string") &&
+    (value.max_turns === undefined || value.max_turns === null || isPositiveCount(value.max_turns)) &&
+    (value.connectors === undefined || isApps(value.connectors))
   );
 }
 
 // An agent the connector never placed in a room works in the first one.
-function toSummary({ name, description, sector }: ListedAgent): AgentSummary {
-  return { name, description, sector: sector ?? 0 };
+function toSummary(listed: ListedAgent): AgentSummary {
+  return {
+    name: listed.name,
+    description: listed.description,
+    sector: listed.sector ?? 0,
+    model: listed.model ?? "",
+    tools: [...(listed.tools ?? [])],
+    instructions: listed.instructions ?? "",
+    max_turns: listed.max_turns ?? null,
+    connectors: listed.connectors ?? [],
+  };
 }
 
 function isSectorNames(value: readonly unknown[]): value is [string, string, string, string] {
   return value.length === SECTOR_COUNT && value.every(isText);
+}
+
+const KNOWN_APPS: readonly string[] = ["gmail", "google-drive", "google-docs", "google-sheets"];
+
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isApps(value: unknown): value is AgentSummary["connectors"] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string" && KNOWN_APPS.includes(item));
+}
+
+function isPositiveCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
 }
 
 function isNonNegativeNumber(value: unknown): value is number {
@@ -90,6 +123,12 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   }
   if (type === "conversation_reset" && isText(agentId)) {
     return { type, agent_id: agentId };
+  }
+  if (type === "agent_updated" && isAgentSummary(agent)) {
+    return { type, agent: toSummary(agent) };
+  }
+  if (type === "agent_update_failed" && isText(name) && isText(reason)) {
+    return { type, name, reason };
   }
   if (type === "agent_dismissed" && isText(name)) {
     return { type, name };

@@ -1,4 +1,5 @@
 import type { AgentStatus } from "../protocol/messages";
+import type { ConnectorApp } from "./connector-apps";
 
 export interface AgentView {
   readonly id: string;
@@ -11,4 +12,10 @@ export interface AgentView {
   // How much of the context window the conversation fills, and how big the window is.
   readonly contextTokens?: number;
   readonly contextWindow?: number;
+  // What the agent was made from, so it can be taught again.
+  readonly model?: string;
+  readonly tools?: readonly string[];
+  readonly instructions?: string;
+  readonly maxTurns?: number;
+  readonly connectors?: readonly ConnectorApp[];
 }

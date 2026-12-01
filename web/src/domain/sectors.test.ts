@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DESKS_PER_SECTOR, firstFreeSector, occupancyOf } from "./sectors";
 
+describe("DESKS_PER_SECTOR", () => {
+  it("is the five agents of the cheloassistant flow: context, spec-writer, builder, reviewer, approver", () => {
+    expect(DESKS_PER_SECTOR).toBe(5);
+  });
+});
+
 describe("occupancyOf", () => {
   it("counts the agents in each of the four sectors", () => {
     const agents = [
@@ -28,6 +34,6 @@ describe("firstFreeSector", () => {
   });
 
   it("is the first sector when every one is full, so the form still has something to show", () => {
-    expect(firstFreeSector([4, 4, 4, 4])).toBe(0);
+    expect(firstFreeSector([5, 5, 5, 5])).toBe(0);
   });
 });

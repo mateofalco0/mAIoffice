@@ -6,6 +6,8 @@ import type {
   AgentReplied,
   AgentsListed,
   AgentStatusChanged,
+  AgentUpdateFailed,
+  AgentUpdated,
   AgentUsageReported,
   ConnectorStatusChanged,
   ConversationReset,
@@ -22,6 +24,8 @@ export type ServerMessage =
   | AgentCreationFailed
   | AgentDismissed
   | AgentDismissalFailed
+  | AgentUpdated
+  | AgentUpdateFailed
   | AgentUsageReported
   | PermissionRequested
   | PermissionResolved

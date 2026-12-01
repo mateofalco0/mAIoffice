@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { conversationWith } from "../domain/chat-entry";
 import { ORCHESTRATOR_ID } from "../domain/orchestrator";
 import { applyServerMessage, recordUserMessage } from "../domain/office-reducer";
 import { initialOfficeState } from "../domain/office-state";
 import { occupancyOf } from "../domain/sectors";
+import { shouldChime, toggleAgentSound, toggleSound } from "../domain/sound-preferences";
+import type { AgentStatus } from "../protocol/messages";
 import { OfficeConnection, type ConnectionStatus } from "../transport/office-connection";
 import type { SocketFactory } from "../transport/web-socket-like";
 import { AgentList } from "./agent-list";
@@ -11,15 +14,20 @@ import { ChatPanel } from "./chat-panel";
 import { Dialog } from "./dialog";
 import { OfficeCanvas } from "./office-canvas";
 import { useReducedMotion } from "./use-reduced-motion";
+import { playChime } from "./chime";
 import { CreateAgentForm } from "./create-agent-form";
 import { PermissionPrompts } from "./permission-prompts";
 import { SectorsPanel } from "./sectors-panel";
+import { TeachAgentForm } from "./teach-agent-form";
+import { useSoundPreferences } from "./use-sound-preferences";
 
 interface AppProps {
   readonly serverUrl: string;
   readonly onUnauthorized: () => void;
   readonly account: ReactNode;
   readonly socketFactory?: SocketFactory;
+  // The sound played when an agent finishes. It is a parameter so a test can listen for it.
+  readonly chime?: () => void;
 }
 
 const STATUS_LABELS: Record<ConnectionStatus, string> = {
@@ -31,22 +39,44 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
 };
 
 // Only one window is open at a time.
-type OpenWindow = "new-agent" | "sectors" | null;
+type OpenWindow =
+  | { readonly kind: "new-agent" }
+  | { readonly kind: "sectors" }
+  | { readonly kind: "teach"; readonly agentId: string }
+  | null;
 
-export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppProps) {
+export function App({ serverUrl, onUnauthorized, account, socketFactory, chime = playChime }: AppProps) {
   const [office, setOffice] = useState(initialOfficeState);
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [recipient, setRecipient] = useState<string>(ORCHESTRATOR_ID);
   const [openWindow, setOpenWindow] = useState<OpenWindow>(null);
   const connection = useRef<OfficeConnection | null>(null);
   const reducedMotion = useReducedMotion();
+  const [sound, changeSound] = useSoundPreferences();
+  const lastStatuses = useRef(new Map<string, AgentStatus>());
+
+  // An agent that was working and is idle again has finished, which is worth a sound.
+  useEffect(() => {
+    for (const agent of office.agents) {
+      const finished = lastStatuses.current.get(agent.id) === "working" && agent.status === "idle";
+      if (finished && shouldChime(sound, agent.id)) chime();
+    }
+    lastStatuses.current = new Map(office.agents.map((agent) => [agent.id, agent.status]));
+  }, [office.agents, sound, chime]);
 
   useEffect(() => {
     const url = `${serverUrl}/ws/browser`;
     const opened = new OfficeConnection(
       url,
       {
-        onMessage: (message) => { setOffice((current) => applyServerMessage(current, message)); },
+        onMessage: (message) => {
+          setOffice((current) => applyServerMessage(current, message));
+          // The page can connect before the connector does, and then nobody answered the first
+          // request for the agents. When the connector shows up, they are asked for again.
+          if (message.type === "connector_status_changed" && message.online) {
+            connection.current?.send({ type: "agents_list_requested" });
+          }
+        },
         onStatus: (next) => {
           setStatus(next);
           // The connector reads the agents from disk, so the list is asked for on every connection.
@@ -67,6 +97,11 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
   }, [status, onUnauthorized]);
 
   function createAgent(request: BrowserMessage): void {
+    connection.current?.send(request);
+    setOpenWindow(null);
+  }
+
+  function teachAgent(request: BrowserMessage): void {
     connection.current?.send(request);
     setOpenWindow(null);
   }
@@ -106,6 +141,10 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
   // The page can be connected to the server while the connector it talks to is away.
   const canAct = status === "open" && office.connectorOnline !== false;
 
+  // The window goes away with the agent if it is dismissed while the window is open.
+  const teaching =
+    openWindow?.kind === "teach" ? office.agents.find((agent) => agent.id === openWindow.agentId) : undefined;
+
   return (
     <main className="office">
       <header className="topbar">
@@ -117,7 +156,7 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
           <button
             type="button"
             onClick={() => {
-              setOpenWindow("new-agent");
+              setOpenWindow({ kind: "new-agent" });
             }}
           >
             New agent
@@ -125,10 +164,20 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
           <button
             type="button"
             onClick={() => {
-              setOpenWindow("sectors");
+              setOpenWindow({ kind: "sectors" });
             }}
           >
             Sectors
+          </button>
+          <button
+            type="button"
+            aria-pressed={sound.enabled}
+            aria-label={sound.enabled ? "Turn sound off" : "Turn sound on"}
+            onClick={() => {
+              changeSound(toggleSound);
+            }}
+          >
+            {sound.enabled ? "Sound: on" : "Sound: off"}
           </button>
         </div>
         {account}
@@ -145,7 +194,7 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
         <PermissionPrompts requests={office.permissions} onAnswer={answerPermission} />
         <ChatPanel
           recipient={activeRecipient}
-          entries={office.chat}
+          entries={conversationWith(office.chat, activeRecipient)}
           canSend={canAct}
           onSend={sendToRecipient}
         />
@@ -157,11 +206,18 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
           onSelect={setRecipient}
           onDismiss={dismissAgent}
           onNewConversation={startNewConversation}
+          onTeach={(agentId) => {
+            setOpenWindow({ kind: "teach", agentId });
+          }}
+          mutedAgents={sound.mutedAgents}
+          onToggleSound={(agentId) => {
+            changeSound((current) => toggleAgentSound(current, agentId));
+          }}
           sectors={office.sectors}
           canManage={canAct}
         />
       </footer>
-      {openWindow === "new-agent" && (
+      {openWindow?.kind === "new-agent" && (
         <Dialog
           title="New agent"
           onClose={() => {
@@ -176,7 +232,7 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
           />
         </Dialog>
       )}
-      {openWindow === "sectors" && (
+      {openWindow?.kind === "sectors" && (
         <Dialog
           title="Sectors"
           onClose={() => {
@@ -184,6 +240,22 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory }: AppPr
           }}
         >
           <SectorsPanel names={office.sectors} canRename={canAct} onRename={renameSector} />
+        </Dialog>
+      )}
+      {teaching !== undefined && (
+        <Dialog
+          title={`Teach ${teaching.id}`}
+          onClose={() => {
+            setOpenWindow(null);
+          }}
+        >
+          <TeachAgentForm
+            agent={teaching}
+            canTeach={canAct}
+            onTeach={teachAgent}
+            sectors={office.sectors}
+            occupancy={occupancyOf(office.agents)}
+          />
         </Dialog>
       )}
     </main>

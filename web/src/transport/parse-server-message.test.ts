@@ -22,7 +22,7 @@ describe("parseServerMessage", () => {
   });
 
   it("reads the list of agents with the sector each one works in", () => {
-    const agents = [{ name: "mailer", description: "Writes email", sector: 2 }];
+    const agents = [{ name: "mailer", description: "Writes email", sector: 2, model: "", tools: [], instructions: "", max_turns: null, connectors: [] }];
 
     expect(parse({ type: "agents_listed", agents })).toEqual({ type: "agents_listed", agents });
   });
@@ -32,8 +32,62 @@ describe("parseServerMessage", () => {
 
     expect(parse({ type: "agents_listed", agents })).toEqual({
       type: "agents_listed",
-      agents: [{ name: "mailer", description: "Writes email", sector: 0 }],
+      agents: [
+        {
+          name: "mailer",
+          description: "Writes email",
+          sector: 0,
+          model: "",
+          tools: [],
+          instructions: "",
+          max_turns: null,
+          connectors: [],
+        },
+      ],
     });
+  });
+
+  it("reads the whole definition of a listed agent", () => {
+    const agent = {
+      name: "mailer",
+      description: "Writes email",
+      sector: 1,
+      model: "haiku",
+      tools: ["Read", "Grep"],
+      instructions: "Be brief.",
+      max_turns: 4,
+      connectors: ["gmail", "google-sheets"],
+    };
+
+    expect(parse({ type: "agents_listed", agents: [agent] })).toEqual({ type: "agents_listed", agents: [agent] });
+  });
+
+  it("fills in what a listed agent leaves out", () => {
+    expect(parse({ type: "agent_created", agent: { name: "a", description: "d" } })).toEqual({
+      type: "agent_created",
+      agent: {
+        name: "a",
+        description: "d",
+        sector: 0,
+        model: "",
+        tools: [],
+        instructions: "",
+        max_turns: null,
+        connectors: [],
+      },
+    });
+  });
+
+  it("reads an updated agent", () => {
+    const agent = { name: "a", description: "d", sector: 2, model: "haiku", tools: [], instructions: "x", max_turns: null, connectors: [] };
+
+    expect(parse({ type: "agent_updated", agent })).toEqual({ type: "agent_updated", agent });
+  });
+
+  it("reads a failed update", () => {
+    const message = { type: "agent_update_failed", name: "mailer", reason: "No such agent." };
+
+    expect(parse(message)).toEqual(message);
   });
 
   it("reads the names of the four sectors", () => {
@@ -67,7 +121,16 @@ describe("parseServerMessage", () => {
   });
 
   it("reads a created agent", () => {
-    const agent = { name: "mailer", description: "Writes email", sector: 1 };
+    const agent = {
+      name: "mailer",
+      description: "Writes email",
+      sector: 1,
+      model: "",
+      tools: [],
+      instructions: "",
+      max_turns: null,
+      connectors: [],
+    };
 
     expect(parse({ type: "agent_created", agent })).toEqual({ type: "agent_created", agent });
   });
@@ -168,6 +231,15 @@ describe("parseServerMessage", () => {
     ["sector names that are not a list", JSON.stringify({ type: "sectors_listed", names: "abcd" })],
     ["a blank sector name", JSON.stringify({ type: "sectors_listed", names: ["a", " ", "c", "d"] })],
     ["a usage report with a negative context", JSON.stringify({ type: "agent_usage_reported", agent_id: "chelo", total_cost_usd: 0, turns: 0, context_tokens: -1, context_window: 0 })],
+    ["an agent whose tools are not a list", JSON.stringify({ type: "agent_created", agent: { name: "a", description: "d", tools: "Read" } })],
+    ["an agent whose tools are not text", JSON.stringify({ type: "agent_created", agent: { name: "a", description: "d", tools: [1] } })],
+    ["an agent whose model is not text", JSON.stringify({ type: "agent_created", agent: { name: "a", description: "d", model: 3 } })],
+    ["an agent whose instructions are not text", JSON.stringify({ type: "agent_created", agent: { name: "a", description: "d", instructions: 3 } })],
+    ["an agent with a turn limit of zero", JSON.stringify({ type: "agent_created", agent: { name: "a", description: "d", max_turns: 0 } })],
+    ["an agent with an app that is not offered", JSON.stringify({ type: "agent_created", agent: { name: "a", description: "d", connectors: ["slack"] } })],
+    ["an agent with apps that are not a list", JSON.stringify({ type: "agent_created", agent: { name: "a", description: "d", connectors: "gmail" } })],
+    ["an update that is not an object", JSON.stringify({ type: "agent_updated", agent: 3 })],
+    ["a failed update without a reason", JSON.stringify({ type: "agent_update_failed", name: "mailer" })],
     ["a dismissal without a name", JSON.stringify({ type: "agent_dismissed" })],
     ["a failed dismissal without a reason", JSON.stringify({ type: "agent_dismissal_failed", name: "mailer" })],
     [

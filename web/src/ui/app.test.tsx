@@ -3,9 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket } from "../test-support/fake-socket";
 import { App } from "./app";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
-function mount(): { sockets: FakeSocket[]; onUnauthorized: ReturnType<typeof vi.fn> } {
+function mount(chime: () => void = vi.fn()): { sockets: FakeSocket[]; onUnauthorized: ReturnType<typeof vi.fn> } {
   const sockets: FakeSocket[] = [];
   const onUnauthorized = vi.fn();
   render(
@@ -13,6 +16,7 @@ function mount(): { sockets: FakeSocket[]; onUnauthorized: ReturnType<typeof vi.
       serverUrl="ws://server"
       onUnauthorized={onUnauthorized}
       account={<p>ana@example.com</p>}
+      chime={chime}
       socketFactory={(url) => {
         const socket = new FakeSocket(url);
         sockets.push(socket);
@@ -246,6 +250,12 @@ describe("App", () => {
     });
     act(() => {
       socket.receive(
+        JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Mail", sector: 0 }] }),
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "mailer" }));
+    act(() => {
+      socket.receive(
         JSON.stringify({
           type: "permission_requested",
           request_id: "r-1",
@@ -319,6 +329,36 @@ describe("App", () => {
     });
 
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it("asks for the agents again once the connector is online, because the first request may have found nobody", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(JSON.stringify({ type: "connector_status_changed", online: false }));
+    });
+    act(() => {
+      socket.receive(JSON.stringify({ type: "connector_status_changed", online: true }));
+    });
+
+    const asks = socket.sent.map((raw) => JSON.parse(raw) as { type: string });
+    expect(asks.filter((message) => message.type === "agents_list_requested")).toHaveLength(2);
+  });
+
+  it("does not ask for the agents again when the connector goes away", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(JSON.stringify({ type: "connector_status_changed", online: false }));
+    });
+
+    expect(socket.sent).toHaveLength(1);
   });
 
   it("asks for the agent list again after it reconnects", () => {
@@ -443,7 +483,7 @@ describe("App", () => {
 
     openNewAgentForm();
 
-    expect(screen.getByRole("option", { name: "Sales (0 of 4)" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Sales (0 of 5)" })).toBeTruthy();
   });
 
   it("creates the agent in the sector the user picked and counts its desk", () => {
@@ -477,7 +517,89 @@ describe("App", () => {
 
     openNewAgentForm();
 
-    expect(screen.getByRole("option", { name: "Inbox (1 of 4)" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Inbox (1 of 5)" })).toBeTruthy();
+  });
+
+  it("opens a window to teach an agent, filled with what it was made from", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({
+          type: "agents_listed",
+          agents: [{ name: "mailer", description: "Writes email", sector: 1, model: "haiku", tools: ["Read"], instructions: "Draft emails.", max_turns: null, connectors: [] }],
+        }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Teach mailer" }));
+
+    expect(screen.getByRole("dialog", { name: "Teach mailer" })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Instructions").value).toBe("Draft emails.");
+  });
+
+  it("sends what the agent was taught and closes the window", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({
+          type: "agents_listed",
+          agents: [{ name: "mailer", description: "Writes email", sector: 1, model: "haiku", tools: ["Read"], instructions: "Draft emails.", max_turns: null, connectors: [] }],
+        }),
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Teach mailer" }));
+
+    fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Draft short emails." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(JSON.parse(socket.sent.at(-1) ?? "")).toMatchObject({
+      type: "agent_update_requested",
+      name: "mailer",
+      instructions: "Draft short emails.",
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("closes the teaching window with its own button", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Mail", sector: 1 }] }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Teach mailer" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("closes the teaching window if the agent being taught is dismissed meanwhile", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Mail", sector: 1 }] }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Teach mailer" }));
+
+    act(() => {
+      socket.receive(JSON.stringify({ type: "agent_dismissed", name: "mailer" }));
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("keeps the sectors window out of the way until it is asked for", () => {
@@ -511,6 +633,54 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows only the conversation with the agent the user picked", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Mail", sector: 1 }] }),
+      );
+    });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hello chelo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(screen.getByRole("button", { name: "mailer" }));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "check my inbox" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(screen.getByText("check my inbox")).toBeTruthy();
+    expect(screen.queryByText("hello chelo")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "chelo" }));
+    expect(screen.getByText("hello chelo")).toBeTruthy();
+    expect(screen.queryByText("check my inbox")).toBeNull();
+  });
+
+  it("opens chelo's conversation when the agent being talked to is dismissed", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Mail", sector: 1 }] }),
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "mailer" }));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "check my inbox" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    act(() => {
+      socket.receive(JSON.stringify({ type: "agent_dismissed", name: "mailer" }));
+    });
+
+    expect(screen.getByText(/Talking to/).textContent).toContain("chelo");
+    expect(screen.queryByText("check my inbox")).toBeNull();
+    expect(screen.getByText("Agent mailer was dismissed.")).toBeTruthy();
   });
 
   it("talks to chelo until the user picks someone else", () => {
@@ -572,5 +742,113 @@ describe("App", () => {
 
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(screen.queryByLabelText("Name")).toBeNull();
+  });
+
+  describe("the sound when an agent finishes", () => {
+    function status(socket: FakeSocket, agentId: string, state: string): void {
+      act(() => {
+        socket.receive(JSON.stringify({ type: "agent_status_changed", agent_id: agentId, status: state }));
+      });
+    }
+
+    function opened(chime: () => void): FakeSocket {
+      const { sockets } = mount(chime);
+      const socket = lastSocket(sockets);
+      act(() => {
+        socket.open();
+      });
+      act(() => {
+        socket.receive(JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Mail", sector: 0 }] }));
+      });
+      return socket;
+    }
+
+    it("plays when an agent that was working becomes idle", () => {
+      const chime = vi.fn();
+      const socket = opened(chime);
+
+      status(socket, "mailer", "working");
+      expect(chime).not.toHaveBeenCalled();
+      status(socket, "mailer", "idle");
+
+      expect(chime).toHaveBeenCalledOnce();
+    });
+
+    it("does not play for an agent that was only waiting for the user", () => {
+      const chime = vi.fn();
+      const socket = opened(chime);
+
+      status(socket, "mailer", "working");
+      status(socket, "mailer", "waiting_for_input");
+
+      expect(chime).not.toHaveBeenCalled();
+    });
+
+    it("does not play for an agent that is idle and stays idle", () => {
+      const chime = vi.fn();
+      const socket = opened(chime);
+
+      status(socket, "mailer", "idle");
+
+      expect(chime).not.toHaveBeenCalled();
+    });
+
+    it("stays quiet for an agent the user muted, and not for the others", () => {
+      const chime = vi.fn();
+      const socket = opened(chime);
+      fireEvent.click(screen.getByRole("button", { name: "Mute sound for mailer" }));
+
+      status(socket, "mailer", "working");
+      status(socket, "mailer", "idle");
+      expect(chime).not.toHaveBeenCalled();
+      status(socket, "chelo", "working");
+      status(socket, "chelo", "idle");
+
+      expect(chime).toHaveBeenCalledOnce();
+    });
+
+    it("stays quiet for everyone while the sound is off, and plays again when it is back on", () => {
+      const chime = vi.fn();
+      const socket = opened(chime);
+      fireEvent.click(screen.getByRole("button", { name: "Turn sound off" }));
+
+      status(socket, "mailer", "working");
+      status(socket, "mailer", "idle");
+      expect(chime).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Turn sound on" }));
+      status(socket, "mailer", "working");
+      status(socket, "mailer", "idle");
+
+      expect(chime).toHaveBeenCalledOnce();
+    });
+
+    it("says whether the sound is on", () => {
+      mount();
+
+      expect(screen.getByRole("button", { name: "Turn sound off" }).getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("remembers what the user chose the next time the page opens", () => {
+      mount();
+      fireEvent.click(screen.getByRole("button", { name: "Turn sound off" }));
+      cleanup();
+
+      mount();
+
+      expect(screen.getByRole("button", { name: "Turn sound on" })).toBeTruthy();
+    });
+
+    it("starts with the sound on when nothing can be remembered", () => {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+        throw new Error("storage is blocked");
+      });
+      try {
+        mount();
+
+        expect(screen.getByRole("button", { name: "Turn sound off" })).toBeTruthy();
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
   });
 });
