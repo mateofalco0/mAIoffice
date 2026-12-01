@@ -16,3 +16,8 @@ class FakeAgentCatalog:
         summary = AgentSummary(name=request.name, description=request.description)
         self.agents.append(summary)
         return summary
+
+    def dismiss(self, name: str) -> None:
+        if self.failure is not None:
+            raise self.failure
+        self.agents = [agent for agent in self.agents if agent.name != name]

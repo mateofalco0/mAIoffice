@@ -1,22 +1,29 @@
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_created import AgentCreated
 from office_protocol.agent_creation_failed import AgentCreationFailed
+from office_protocol.agent_dismiss_requested import AgentDismissRequested
+from office_protocol.agent_dismissal_failed import AgentDismissalFailed
+from office_protocol.agent_dismissed import AgentDismissed
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.conversation_reset import ConversationReset
+from office_protocol.conversation_reset_requested import ConversationResetRequested
 from office_protocol.message import Message
 from office_protocol.orchestrator import ORCHESTRATOR_NAME
 from office_protocol.permission_answered import PermissionAnswered
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
 from office_connector.agent_catalog import AgentCatalog
+from office_connector.agent_not_found_error import AgentNotFoundError
 from office_connector.agent_sessions import AgentSessions
 from office_connector.outgoing_message import OutgoingMessage
 from office_connector.permission_answers import PermissionAnswers
 
 AGENT_NOT_AVAILABLE_REPLY = "There is no agent with that name. Create it first."
 ALREADY_EXISTS_REASON = "An agent with that name already exists."
+NOT_FOUND_REASON = "There is no agent with that name."
 
 
 class MessageRouter:
@@ -32,6 +39,10 @@ class MessageRouter:
             return await self._chat(message)
         if isinstance(message, AgentCreateRequested):
             return [self._create_agent(message)]
+        if isinstance(message, AgentDismissRequested):
+            return [await self._dismiss_agent(message)]
+        if isinstance(message, ConversationResetRequested):
+            return await self._reset_conversation(message)
         if isinstance(message, PermissionAnswered):
             self._permissions.answer(message.request_id, message.allowed)
             return []
@@ -40,12 +51,22 @@ class MessageRouter:
         return []
 
     async def _chat(self, message: ChatMessageSent) -> list[OutgoingMessage]:
-        known = message.agent_id == ORCHESTRATOR_NAME or any(
-            agent.name == message.agent_id for agent in self._catalog.list_agents()
-        )
-        if not known:
+        if not self._is_known(message.agent_id):
             return [AgentReplied(agent_id=message.agent_id, text=AGENT_NOT_AVAILABLE_REPLY)]
         return await self._sessions.send(message.agent_id, message.text)
+
+    async def _reset_conversation(
+        self, request: ConversationResetRequested
+    ) -> list[OutgoingMessage]:
+        if not self._is_known(request.agent_id):
+            return [AgentReplied(agent_id=request.agent_id, text=AGENT_NOT_AVAILABLE_REPLY)]
+        await self._sessions.end(request.agent_id)
+        return [ConversationReset(agent_id=request.agent_id)]
+
+    def _is_known(self, agent_id: str) -> bool:
+        return agent_id == ORCHESTRATOR_NAME or any(
+            agent.name == agent_id for agent in self._catalog.list_agents()
+        )
 
     def _create_agent(self, request: AgentCreateRequested) -> OutgoingMessage:
         try:
@@ -57,3 +78,16 @@ class MessageRouter:
             return AgentCreationFailed(
                 name=request.name, reason=f"The agent file could not be written: {cause}."
             )
+
+    async def _dismiss_agent(self, request: AgentDismissRequested) -> OutgoingMessage:
+        try:
+            self._catalog.dismiss(request.name)
+        except AgentNotFoundError:
+            return AgentDismissalFailed(name=request.name, reason=NOT_FOUND_REASON)
+        except OSError as error:
+            cause = error.strerror or type(error).__name__
+            return AgentDismissalFailed(
+                name=request.name, reason=f"The agent file could not be deleted: {cause}."
+            )
+        await self._sessions.end(request.name)
+        return AgentDismissed(name=request.name)

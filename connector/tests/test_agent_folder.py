@@ -6,6 +6,7 @@ from office_protocol.agent_summary import AgentSummary
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
 from office_connector.agent_folder import AgentFolder
+from office_connector.agent_not_found_error import AgentNotFoundError
 
 
 def _request(name: str = "mailer") -> AgentCreateRequested:
@@ -86,3 +87,66 @@ def test_a_file_that_appears_while_creating_is_not_overwritten(
         AgentFolder(tmp_path).create(_request())
 
     assert (tmp_path / "mailer.md").read_text(encoding="utf-8") == "someone else wrote this"
+
+
+def test_dismissing_an_agent_deletes_its_file_and_leaves_the_others(tmp_path: Path) -> None:
+    catalog = AgentFolder(tmp_path)
+    catalog.create(_request("mailer"))
+    catalog.create(_request("writer"))
+
+    catalog.dismiss("mailer")
+
+    assert not (tmp_path / "mailer.md").exists()
+    assert [agent.name for agent in catalog.list_agents()] == ["writer"]
+
+
+def test_dismissing_finds_the_agent_by_its_name_not_by_its_file_name(tmp_path: Path) -> None:
+    (tmp_path / "team").mkdir()
+    (tmp_path / "team" / "other-file.md").write_text(
+        "---\nname: mailer\ndescription: Named differently\n---\n", encoding="utf-8"
+    )
+
+    AgentFolder(tmp_path).dismiss("mailer")
+
+    assert not (tmp_path / "team" / "other-file.md").exists()
+
+
+def test_dismissing_removes_every_copy_so_the_agent_is_gone_everywhere(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    for folder in ("a", "b"):
+        (tmp_path / folder / "mailer.md").write_text(
+            "---\nname: mailer\ndescription: A copy\n---\n", encoding="utf-8"
+        )
+
+    AgentFolder(tmp_path).dismiss("mailer")
+
+    assert AgentFolder(tmp_path).list_agents() == []
+
+
+def test_dismissing_an_agent_that_does_not_exist_says_so_and_deletes_nothing(
+    tmp_path: Path,
+) -> None:
+    catalog = AgentFolder(tmp_path)
+    catalog.create(_request("writer"))
+
+    with pytest.raises(AgentNotFoundError):
+        catalog.dismiss("ghost")
+
+    assert (tmp_path / "writer.md").exists()
+
+
+def test_dismissing_from_a_folder_that_does_not_exist_says_there_is_no_such_agent(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(AgentNotFoundError):
+        AgentFolder(tmp_path / "missing").dismiss("mailer")
+
+
+def test_a_file_that_is_not_an_agent_is_never_deleted(tmp_path: Path) -> None:
+    (tmp_path / "mailer.md").write_text("just notes, no front matter", encoding="utf-8")
+
+    with pytest.raises(AgentNotFoundError):
+        AgentFolder(tmp_path).dismiss("mailer")
+
+    assert (tmp_path / "mailer.md").exists()

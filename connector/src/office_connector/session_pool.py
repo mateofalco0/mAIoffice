@@ -24,6 +24,16 @@ class SessionPool:
         await session.runner.send(text)
         return started
 
+    async def end(self, agent_id: str) -> None:
+        session = self._sessions.pop(agent_id, None)
+        if session is not None:
+            session.pump.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await session.pump
+            await session.runner.close()
+        # Dismissed for good, so the conversation is not kept for a later agent of the same name.
+        await self._factory.discard(agent_id)
+
     async def publish(self, message: OutgoingMessage) -> None:
         await self._outgoing.put(message)
 

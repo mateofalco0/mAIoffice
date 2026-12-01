@@ -263,3 +263,62 @@ def test_a_snapshot_collects_what_every_open_session_is_doing() -> None:
 
 def test_there_is_nothing_to_snapshot_before_any_session_opens() -> None:
     assert SessionPool(FakeRunnerFactory()).snapshot() == []
+
+
+def test_ending_an_agent_closes_its_session_and_forgets_its_conversation() -> None:
+    factory = FakeRunnerFactory()
+
+    async def scenario() -> None:
+        pool = SessionPool(factory)
+        await pool.send("mailer", "hello")
+        await pool.end("mailer")
+        await pool.close()
+
+    _run(scenario())
+
+    assert factory.runners[0].closed
+    assert factory.discarded == ["mailer"]
+
+
+def test_ending_an_agent_leaves_the_others_running() -> None:
+    factory = FakeRunnerFactory()
+
+    async def scenario() -> tuple[bool, bool]:
+        pool = SessionPool(factory)
+        await pool.send("mailer", "hello")
+        await pool.send("writer", "hello")
+        await pool.end("mailer")
+        still_open = (factory.runners[0].closed, factory.runners[1].closed)
+        await pool.close()
+        return still_open
+
+    assert _run(scenario()) == (True, False)
+
+
+def test_ending_an_agent_that_never_started_still_forgets_its_conversation() -> None:
+    factory = FakeRunnerFactory()
+
+    async def scenario() -> None:
+        pool = SessionPool(factory)
+        await pool.end("mailer")
+        await pool.close()
+
+    _run(scenario())
+
+    assert factory.discarded == ["mailer"]
+    assert factory.runners == []
+
+
+def test_after_ending_an_agent_the_next_message_starts_a_new_session() -> None:
+    factory = FakeRunnerFactory()
+
+    async def scenario() -> None:
+        pool = SessionPool(factory)
+        await pool.send("mailer", "one")
+        await pool.end("mailer")
+        await pool.send("mailer", "two")
+        await pool.close()
+
+    _run(scenario())
+
+    assert factory.started == ["mailer", "mailer"]

@@ -6,6 +6,9 @@ from fake_sessions import FakeSessions
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_created import AgentCreated
 from office_protocol.agent_creation_failed import AgentCreationFailed
+from office_protocol.agent_dismiss_requested import AgentDismissRequested
+from office_protocol.agent_dismissal_failed import AgentDismissalFailed
+from office_protocol.agent_dismissed import AgentDismissed
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status import AgentStatus
 from office_protocol.agent_status_changed import AgentStatusChanged
@@ -13,10 +16,13 @@ from office_protocol.agent_summary import AgentSummary
 from office_protocol.agents_list_requested import AgentsListRequested
 from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.conversation_reset import ConversationReset
+from office_protocol.conversation_reset_requested import ConversationResetRequested
 from office_protocol.permission_answered import PermissionAnswered
 from office_protocol.session_opened import SessionOpened
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
+from office_connector.agent_not_found_error import AgentNotFoundError
 from office_connector.message_router import MessageRouter
 
 
@@ -127,3 +133,81 @@ def test_the_users_answer_to_a_permission_goes_to_the_permission_broker() -> Non
 
     assert answers.answered == [("r-1", True)]
     assert outgoing == []
+
+
+def test_dismissing_an_agent_removes_it_and_closes_its_conversation() -> None:
+    summary = AgentSummary(name="mailer", description="Writes mail")
+    catalog = FakeAgentCatalog([summary])
+    router, sessions = _router(catalog)
+
+    outgoing = asyncio.run(router.handle(AgentDismissRequested(name="mailer")))
+
+    assert outgoing == [AgentDismissed(name="mailer")]
+    assert catalog.agents == []
+    assert sessions.ended == ["mailer"]
+
+
+def test_dismissing_an_agent_that_does_not_exist_says_so_and_closes_nothing() -> None:
+    catalog = FakeAgentCatalog()
+    catalog.failure = AgentNotFoundError("mailer")
+    router, sessions = _router(catalog)
+
+    [failure] = asyncio.run(router.handle(AgentDismissRequested(name="mailer")))
+
+    assert isinstance(failure, AgentDismissalFailed)
+    assert failure.name == "mailer"
+    assert "no agent" in failure.reason
+    assert sessions.ended == []
+
+
+def test_an_agent_file_that_cannot_be_deleted_is_reported_and_its_conversation_is_kept() -> None:
+    catalog = FakeAgentCatalog()
+    catalog.failure = OSError(13, "Permission denied")
+    router, sessions = _router(catalog)
+
+    [failure] = asyncio.run(router.handle(AgentDismissRequested(name="mailer")))
+
+    assert isinstance(failure, AgentDismissalFailed)
+    assert "Permission denied" in failure.reason
+    assert sessions.ended == []
+
+
+def test_a_deletion_error_without_a_description_is_still_reported() -> None:
+    catalog = FakeAgentCatalog()
+    catalog.failure = OSError()
+    router, _ = _router(catalog)
+
+    [failure] = asyncio.run(router.handle(AgentDismissRequested(name="mailer")))
+
+    assert isinstance(failure, AgentDismissalFailed)
+
+
+def test_starting_a_fresh_conversation_closes_the_session_and_says_so() -> None:
+    summary = AgentSummary(name="mailer", description="Writes mail")
+    router, sessions = _router(FakeAgentCatalog([summary]))
+
+    outgoing = asyncio.run(router.handle(ConversationResetRequested(agent_id="mailer")))
+
+    assert outgoing == [ConversationReset(agent_id="mailer")]
+    assert sessions.ended == ["mailer"]
+
+
+def test_chelo_can_start_a_fresh_conversation_too() -> None:
+    router, sessions = _router()
+
+    outgoing = asyncio.run(router.handle(ConversationResetRequested(agent_id="chelo")))
+
+    assert outgoing == [ConversationReset(agent_id="chelo")]
+    assert sessions.ended == ["chelo"]
+
+
+def test_a_fresh_conversation_with_an_agent_that_does_not_exist_is_answered_without_a_session() -> (
+    None
+):
+    router, sessions = _router()
+
+    [reply] = asyncio.run(router.handle(ConversationResetRequested(agent_id="ghost")))
+
+    assert isinstance(reply, AgentReplied)
+    assert reply.agent_id == "ghost"
+    assert sessions.ended == []

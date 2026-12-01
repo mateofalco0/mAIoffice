@@ -1,9 +1,12 @@
 from office_protocol.agent_created import AgentCreated
 from office_protocol.agent_creation_failed import AgentCreationFailed
+from office_protocol.agent_dismissal_failed import AgentDismissalFailed
+from office_protocol.agent_dismissed import AgentDismissed
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.agent_usage_reported import AgentUsageReported
 from office_protocol.agents_listed import AgentsListed
+from office_protocol.conversation_reset import ConversationReset
 from office_protocol.permission_requested import PermissionRequested
 from office_protocol.permission_resolved import PermissionResolved
 
@@ -14,6 +17,9 @@ OutgoingMessage = (
     | AgentsListed
     | AgentCreated
     | AgentCreationFailed
+    | AgentDismissed
+    | AgentDismissalFailed
+    | ConversationReset
     | AgentUsageReported
     | PermissionRequested
     | PermissionResolved

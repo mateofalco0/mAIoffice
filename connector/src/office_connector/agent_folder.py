@@ -5,6 +5,7 @@ from office_protocol.agent_summary import AgentSummary
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
 from office_connector.agent_file import parse_agent_summary, render_agent_file
+from office_connector.agent_not_found_error import AgentNotFoundError
 
 
 class AgentFolder:
@@ -34,3 +35,19 @@ class AgentFolder:
         except FileExistsError as error:
             raise AgentAlreadyExistsError(request.name) from error
         return AgentSummary(name=request.name, description=request.description)
+
+    def dismiss(self, name: str) -> None:
+        # Matched by the name inside the file, as Claude Code does, since the file name can differ.
+        files = [path for path in self._agent_files() if self._name_of(path) == name]
+        if not files:
+            raise AgentNotFoundError(name)
+        for path in files:
+            path.unlink()
+
+    def _agent_files(self) -> list[Path]:
+        return sorted(self._folder.rglob("*.md")) if self._folder.is_dir() else []
+
+    @staticmethod
+    def _name_of(path: Path) -> str | None:
+        summary = parse_agent_summary(path.read_text(encoding="utf-8", errors="replace"), path.stem)
+        return summary.name if summary else None
