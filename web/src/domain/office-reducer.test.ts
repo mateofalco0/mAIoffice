@@ -123,6 +123,87 @@ describe("the office", () => {
       expect(state.chat).toEqual([{ author: "system", agentId: "mailer", text: "Agent mailer was created." }]);
     });
 
+    it("takes a dismissed agent out of the office, with what it was waiting for, and says so", () => {
+      const withMailer = applyServerMessage(initialOfficeState(), { type: "agent_created", agent: mailer });
+      const asking = applyServerMessage(withMailer, {
+        type: "permission_requested",
+        request_id: "r-1",
+        agent_id: "mailer",
+        tool_name: "Bash",
+        summary: "ls",
+      });
+
+      const state = applyServerMessage(asking, { type: "agent_dismissed", name: "mailer" });
+
+      expect(state.agents.map((agent) => agent.id)).toEqual(["chelo"]);
+      expect(state.permissions).toEqual([]);
+      expect(state.chat.at(-1)).toEqual({ author: "system", agentId: "chelo", text: "Agent mailer was dismissed." });
+    });
+
+    it("keeps what other agents are waiting for when one is dismissed", () => {
+      const asking = applyServerMessage(initialOfficeState(), {
+        type: "permission_requested",
+        request_id: "r-1",
+        agent_id: "chelo",
+        tool_name: "Bash",
+        summary: "ls",
+      });
+
+      const state = applyServerMessage(asking, { type: "agent_dismissed", name: "mailer" });
+
+      expect(state.permissions).toHaveLength(1);
+    });
+
+    it("starts a fresh conversation: idle, no spend yet, nothing pending, and says so", () => {
+      const working = applyServerMessage(
+        applyServerMessage(
+          applyServerMessage(initialOfficeState(), { type: "agent_created", agent: mailer }),
+          { type: "agent_usage_reported", agent_id: "mailer", total_cost_usd: 0.4, turns: 3 },
+        ),
+        { type: "permission_requested", request_id: "r-1", agent_id: "mailer", tool_name: "Bash", summary: "ls" },
+      );
+
+      const state = applyServerMessage(working, { type: "conversation_reset", agent_id: "mailer" });
+
+      expect(state.agents[1]).toEqual({ id: "mailer", status: "idle", description: "Writes email" });
+      expect(state.permissions).toEqual([]);
+      expect(state.chat.at(-1)).toEqual({
+        author: "system",
+        agentId: "mailer",
+        text: "Started a fresh conversation with mailer.",
+      });
+    });
+
+    it("keeps the spend of the other agents when one starts a fresh conversation", () => {
+      const spent = applyServerMessage(initialOfficeState(), {
+        type: "agent_usage_reported",
+        agent_id: "chelo",
+        total_cost_usd: 0.2,
+        turns: 2,
+      });
+
+      const state = applyServerMessage(spent, { type: "conversation_reset", agent_id: "mailer" });
+
+      expect(state.agents[0]).toEqual({ id: "chelo", status: "idle", totalCostUsd: 0.2, turns: 2 });
+    });
+
+    it("explains in the chat why an agent could not be dismissed and keeps it", () => {
+      const withMailer = applyServerMessage(initialOfficeState(), { type: "agent_created", agent: mailer });
+
+      const state = applyServerMessage(withMailer, {
+        type: "agent_dismissal_failed",
+        name: "mailer",
+        reason: "The agent file could not be deleted: Permission denied.",
+      });
+
+      expect(state.agents.map((agent) => agent.id)).toEqual(["chelo", "mailer"]);
+      expect(state.chat.at(-1)).toEqual({
+        author: "system",
+        agentId: "mailer",
+        text: "Agent mailer could not be dismissed: The agent file could not be deleted: Permission denied.",
+      });
+    });
+
     it("explains in the chat why an agent could not be created", () => {
       const state = applyServerMessage(initialOfficeState(), {
         type: "agent_creation_failed",

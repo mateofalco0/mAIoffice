@@ -2,6 +2,7 @@ import type { AgentView } from "./agent-view";
 import type { PermissionOutcome } from "../protocol/messages";
 import type { ChatEntry } from "./chat-entry";
 import type { OfficeState } from "./office-state";
+import { ORCHESTRATOR_ID } from "./orchestrator";
 import type { ServerMessage } from "./server-message";
 
 const OUTCOME_TEXT: Record<PermissionOutcome, string> = {
@@ -19,6 +20,11 @@ function upsertAgent(
 ): readonly AgentView[] {
   if (!agents.some((agent) => agent.id === id)) return [...agents, { id, status: "idle", ...change }];
   return agents.map((agent) => (agent.id === id ? { ...agent, ...change } : agent));
+}
+
+// The spend and turns belonged to the conversation that ended, so a new one starts from none.
+function withoutSpend(agent: AgentView): AgentView {
+  return { id: agent.id, status: "idle", ...(agent.description !== undefined && { description: agent.description }) };
 }
 
 function withEntry(state: OfficeState, entry: ChatEntry): OfficeState {
@@ -60,6 +66,32 @@ export function applyServerMessage(state: OfficeState, message: ServerMessage): 
         author: "system",
         agentId: message.name,
         text: `Agent ${message.name} could not be created: ${message.reason}`,
+      });
+    case "conversation_reset":
+      return withEntry(
+        {
+          ...state,
+          agents: state.agents.map((agent) =>
+            agent.id === message.agent_id ? withoutSpend(agent) : agent,
+          ),
+          permissions: state.permissions.filter((prompt) => prompt.agentId !== message.agent_id),
+        },
+        { author: "system", agentId: message.agent_id, text: `Started a fresh conversation with ${message.agent_id}.` },
+      );
+    case "agent_dismissed":
+      return withEntry(
+        {
+          ...state,
+          agents: state.agents.filter((agent) => agent.id !== message.name),
+          permissions: state.permissions.filter((prompt) => prompt.agentId !== message.name),
+        },
+        { author: "system", agentId: ORCHESTRATOR_ID, text: `Agent ${message.name} was dismissed.` },
+      );
+    case "agent_dismissal_failed":
+      return withEntry(state, {
+        author: "system",
+        agentId: message.name,
+        text: `Agent ${message.name} could not be dismissed: ${message.reason}`,
       });
     case "connector_status_changed":
       return { ...state, connectorOnline: message.online };

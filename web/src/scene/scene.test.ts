@@ -40,6 +40,31 @@ describe("the scene", () => {
     ]);
   });
 
+  it("sends away an agent that is no longer in the list, and leaves the others where they are", () => {
+    const before = syncScene(emptyScene(), ["chelo", "a", "b"]);
+
+    const after = syncScene(before, ["chelo", "b"]);
+
+    expect(after.characters.map((character) => character.id)).toEqual(["chelo", "b"]);
+    expect(only(after.characters, "b")).toBe(only(before.characters, "b"));
+  });
+
+  it("gives the next agent the desk that was left empty", () => {
+    const before = syncScene(emptyScene(), ["a", "b", "c"]);
+
+    const after = syncScene(syncScene(before, ["a", "c"]), ["a", "c", "d"]);
+
+    expect(only(after.characters, "d").desk).toEqual(deskPosition(1));
+  });
+
+  it("shares desks once every one of them is taken", () => {
+    const ids = Array.from({ length: 11 }, (_, index) => `agent-${String(index)}`);
+
+    const scene = syncScene(emptyScene(), ids);
+
+    expect(only(scene.characters, "agent-10").desk).toEqual(deskPosition(0));
+  });
+
   it("does not move an agent that is already in the room", () => {
     const first = syncScene(emptyScene(), ["mailer"]);
     const moved = advance(first, 500);
@@ -77,7 +102,7 @@ describe("the scene", () => {
       facing: "right",
     };
 
-    expect(only(advance({ characters: [left], arrivals: 0 }, 100).characters, "x").facing).toBe("left");
+    expect(only(advance({ characters: [left] }, 100).characters, "x").facing).toBe("left");
   });
 
   it("keeps its direction while it walks straight up or down", () => {
@@ -90,7 +115,7 @@ describe("the scene", () => {
       facing: "left",
     };
 
-    expect(only(advance({ characters: [up], arrivals: 0 }, 100).characters, "x").facing).toBe("left");
+    expect(only(advance({ characters: [up] }, 100).characters, "x").facing).toBe("left");
   });
 
   it("ends up sitting at its seat, no longer moving", () => {

@@ -369,6 +369,76 @@ describe("App", () => {
     expect(screen.getByText("You → mailer:")).toBeTruthy();
   });
 
+  it("dismisses an agent after the user confirms, and goes back to chelo", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(
+        JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Writes email" }] }),
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "mailer" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss mailer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete it" }));
+    act(() => {
+      socket.receive(JSON.stringify({ type: "agent_dismissed", name: "mailer" }));
+    });
+
+    expect(JSON.parse(socket.sent.at(-1) ?? "")).toEqual({ type: "agent_dismiss_requested", name: "mailer" });
+    expect(screen.queryByRole("button", { name: "mailer" })).toBeNull();
+    expect(screen.getByRole("button", { name: "chelo" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Agent mailer was dismissed.")).toBeTruthy();
+  });
+
+  it("starts a fresh conversation with an agent on request and confirms it in the chat", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "New conversation with chelo" }));
+    act(() => {
+      socket.receive(JSON.stringify({ type: "conversation_reset", agent_id: "chelo" }));
+    });
+
+    expect(JSON.parse(socket.sent.at(-1) ?? "")).toEqual({
+      type: "conversation_reset_requested",
+      agent_id: "chelo",
+    });
+    expect(screen.getByText("Started a fresh conversation with chelo.")).toBeTruthy();
+  });
+
+  it("creates every agent of a sector from one form", () => {
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "New sector" }));
+    fireEvent.change(screen.getByLabelText("Sector name"), { target: { value: "shop" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create sector" }));
+
+    const created = socket.sent.map((raw) => JSON.parse(raw) as { type: string; name?: string });
+    expect(created.filter((message) => message.type === "agent_create_requested").map((m) => m.name)).toEqual([
+      "shop-lead",
+      "shop-builder",
+      "shop-reviewer",
+    ]);
+    expect(screen.queryByLabelText("Sector name")).toBeNull();
+  });
+
+  it("keeps the sector form out of the way until it is asked for", () => {
+    mount();
+
+    expect(screen.queryByLabelText("Sector name")).toBeNull();
+  });
+
   it("talks to chelo until the user picks someone else", () => {
     mount();
 

@@ -290,6 +290,17 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* The description line is cut to one line, but the question about deleting must be read in full. */
+.agent .agent-confirm {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.agent .agent-confirm p {
+  margin: 4px 0;
+}
+
 .new-agent {
   position: relative;
   flex-shrink: 0;

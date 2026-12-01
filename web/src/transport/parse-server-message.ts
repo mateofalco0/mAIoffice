@@ -58,6 +58,15 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   if (type === "agent_creation_failed" && isText(name) && isText(reason)) {
     return { type, name, reason };
   }
+  if (type === "conversation_reset" && isText(agentId)) {
+    return { type, agent_id: agentId };
+  }
+  if (type === "agent_dismissed" && isText(name)) {
+    return { type, name };
+  }
+  if (type === "agent_dismissal_failed" && isText(name) && isText(reason)) {
+    return { type, name, reason };
+  }
   if (
     type === "permission_requested" &&
     isText(requestId) &&

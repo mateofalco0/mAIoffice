@@ -4,7 +4,7 @@ import { ORCHESTRATOR_ID } from "./orchestrator";
 import { DEFAULT_TOOL_PRESET, TOOL_PRESETS, type ToolPresetKey } from "./tool-presets";
 
 // The same rule as the protocol: the name becomes the agent's file name.
-const AGENT_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const AGENT_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const WHOLE_NUMBER = /^[0-9]+$/;
 
 export interface AgentDraft {

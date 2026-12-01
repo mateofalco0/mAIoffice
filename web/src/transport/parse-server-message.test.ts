@@ -33,6 +33,24 @@ describe("parseServerMessage", () => {
     expect(parse({ type: "agent_created", agent })).toEqual({ type: "agent_created", agent });
   });
 
+  it("reads a dismissed agent", () => {
+    const message = { type: "agent_dismissed", name: "mailer" };
+
+    expect(parse(message)).toEqual(message);
+  });
+
+  it("reads a failed dismissal", () => {
+    const message = { type: "agent_dismissal_failed", name: "mailer", reason: "No such agent." };
+
+    expect(parse(message)).toEqual(message);
+  });
+
+  it("reads a conversation that was started afresh", () => {
+    const message = { type: "conversation_reset", agent_id: "mailer" };
+
+    expect(parse(message)).toEqual(message);
+  });
+
   it("reads a failed creation", () => {
     const message = { type: "agent_creation_failed", name: "mailer", reason: "It exists" };
 
@@ -97,6 +115,9 @@ describe("parseServerMessage", () => {
     ],
     ["a created agent that is not an object", JSON.stringify({ type: "agent_created", agent: "mailer" })],
     ["a failed creation without a reason", JSON.stringify({ type: "agent_creation_failed", name: "mailer" })],
+    ["a fresh conversation without an agent", JSON.stringify({ type: "conversation_reset" })],
+    ["a dismissal without a name", JSON.stringify({ type: "agent_dismissed" })],
+    ["a failed dismissal without a reason", JSON.stringify({ type: "agent_dismissal_failed", name: "mailer" })],
     [
       "a usage report with a negative cost",
       JSON.stringify({ type: "agent_usage_reported", agent_id: "chelo", total_cost_usd: -1, turns: 1 }),
