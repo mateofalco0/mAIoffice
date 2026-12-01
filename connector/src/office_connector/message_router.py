@@ -13,6 +13,8 @@ from office_protocol.conversation_reset_requested import ConversationResetReques
 from office_protocol.message import Message
 from office_protocol.orchestrator import ORCHESTRATOR_NAME
 from office_protocol.permission_answered import PermissionAnswered
+from office_protocol.sector_rename_requested import SectorRenameRequested
+from office_protocol.sectors_listed import SectorsListed
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
 from office_connector.agent_catalog import AgentCatalog
@@ -20,19 +22,27 @@ from office_connector.agent_not_found_error import AgentNotFoundError
 from office_connector.agent_sessions import AgentSessions
 from office_connector.outgoing_message import OutgoingMessage
 from office_connector.permission_answers import PermissionAnswers
+from office_connector.sector_full_error import SectorFullError
+from office_connector.sector_names import SectorNames
 
 AGENT_NOT_AVAILABLE_REPLY = "There is no agent with that name. Create it first."
 ALREADY_EXISTS_REASON = "An agent with that name already exists."
 NOT_FOUND_REASON = "There is no agent with that name."
+SECTOR_FULL_REASON = "That sector is full: every desk in it is taken."
 
 
 class MessageRouter:
     def __init__(
-        self, sessions: AgentSessions, catalog: AgentCatalog, permissions: PermissionAnswers
+        self,
+        sessions: AgentSessions,
+        catalog: AgentCatalog,
+        permissions: PermissionAnswers,
+        sector_names: SectorNames,
     ) -> None:
         self._sessions = sessions
         self._catalog = catalog
         self._permissions = permissions
+        self._sector_names = sector_names
 
     async def handle(self, message: Message) -> list[OutgoingMessage]:
         if isinstance(message, ChatMessageSent):
@@ -47,7 +57,13 @@ class MessageRouter:
             self._permissions.answer(message.request_id, message.allowed)
             return []
         if isinstance(message, AgentsListRequested):
-            return [AgentsListed(agents=tuple(self._catalog.list_agents()))]
+            return [
+                AgentsListed(agents=tuple(self._catalog.list_agents())),
+                SectorsListed(names=self._sector_names.names()),
+            ]
+        if isinstance(message, SectorRenameRequested):
+            self._sector_names.rename(message.slot, message.name)
+            return [SectorsListed(names=self._sector_names.names())]
         return []
 
     async def _chat(self, message: ChatMessageSent) -> list[OutgoingMessage]:
@@ -73,6 +89,8 @@ class MessageRouter:
             return AgentCreated(agent=self._catalog.create(request))
         except AgentAlreadyExistsError:
             return AgentCreationFailed(name=request.name, reason=ALREADY_EXISTS_REASON)
+        except SectorFullError:
+            return AgentCreationFailed(name=request.name, reason=SECTOR_FULL_REASON)
         except OSError as error:
             cause = error.strerror or type(error).__name__
             return AgentCreationFailed(

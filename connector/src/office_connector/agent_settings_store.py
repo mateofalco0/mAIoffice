@@ -1,0 +1,13 @@
+from typing import Protocol
+
+from office_connector.agent_settings import AgentSettings
+
+
+class AgentSettingsStore(Protocol):
+    def lookup(self, name: str) -> AgentSettings | None: ...
+
+    def remember(self, name: str, settings: AgentSettings) -> None: ...
+
+    def forget(self, name: str) -> None: ...
+
+    def everyone(self) -> dict[str, AgentSettings]: ...

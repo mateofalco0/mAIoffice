@@ -11,6 +11,7 @@ def build_claude_command(
     mcp_config: str,
     mode: OrchestratorMode,
     session: SessionStart,
+    connectors: bool,
 ) -> list[str]:
     command = [
         claude_path,
@@ -28,9 +29,15 @@ def build_claude_command(
         mcp_config,
         "--permission-prompt-tool",
         PERMISSION_PROMPT_TOOL,
+        # Agents never use the skills and commands of the person's own setup, and loading them
+        # costs thousands of tokens at the start of every session.
+        "--disable-slash-commands",
         "--resume" if session.resume else "--session-id",
         session.session_id,
     ]
+    if not connectors:
+        # Only the servers passed above load, which leaves the connected apps out of the context.
+        command.append("--strict-mcp-config")
     if agent is None:
         prompt = ["--append-system-prompt", chelo_prompt(mode)]
         if mode is OrchestratorMode.DELEGATE:

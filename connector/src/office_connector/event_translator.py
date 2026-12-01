@@ -5,6 +5,7 @@ from office_protocol.agent_usage_reported import AgentUsageReported
 
 from office_connector.claude_events.assistant_text import AssistantText
 from office_connector.claude_events.claude_event import ClaudeEvent
+from office_connector.claude_events.context_measured import ContextMeasured
 from office_connector.claude_events.subagent_finished import SubagentFinished
 from office_connector.claude_events.subagent_started import SubagentStarted
 from office_connector.claude_events.thinking import Thinking
@@ -24,8 +25,11 @@ def _failure_text(detail: str | None) -> str:
 class EventTranslator:
     """Follows one Claude session and says what each agent in it is doing."""
 
-    def __init__(self, agent_id: str) -> None:
+    def __init__(self, agent_id: str, *, fresh_each_task: bool = False) -> None:
         self._agent_id = agent_id
+        self._fresh_each_task = fresh_each_task
+        self._context_tokens = 0
+        self._context_window = 0
         self._statuses: dict[str, AgentStatus] = {}
         # Work handed to other agents that has not come back yet, by the call that handed it over.
         self._delegations: dict[str, str] = {}
@@ -49,10 +53,14 @@ class EventTranslator:
         if isinstance(event, SubagentFinished):
             agent = self._delegations.pop(event.tool_use_id, None)
             return [] if agent is None else self._become(AgentStatus.IDLE, agent)
+        if isinstance(event, ContextMeasured):
+            self._context_tokens = event.tokens
+            return []
         # An error that said nothing would leave the user staring at a silent chat.
         silent_error = event.is_error and not self._replied_this_turn
         notice = [self._reply(_failure_text(event.error_detail))] if silent_error else []
         self._turns += 1
+        self._context_window = event.context_window or self._context_window
         usage = self._usage(event.total_cost_usd)
         return [*notice, *self._become(AgentStatus.IDLE), *usage]
 
@@ -74,11 +82,12 @@ class EventTranslator:
     def resume(self) -> list[OutgoingMessage]:
         return self._shift(AgentStatus.WORKING)
 
-    def end_session(self) -> list[OutgoingMessage]:
+    def end_session(self, *, announce: bool = True) -> list[OutgoingMessage]:
         abandoned = sorted(set(self._delegations.values()))
         self._delegations.clear()
         idle = [message for agent in abandoned for message in self._become(AgentStatus.IDLE, agent)]
-        return [*self._become(AgentStatus.IDLE), *idle, self._reply(SESSION_ENDED_REPLY)]
+        notice = [self._reply(SESSION_ENDED_REPLY)] if announce else []
+        return [*self._become(AgentStatus.IDLE), *idle, *notice]
 
     def _shift(self, status: AgentStatus) -> list[OutgoingMessage]:
         delegate = self.active_delegate()
@@ -88,8 +97,14 @@ class EventTranslator:
     def _usage(self, total_cost_usd: float | None) -> list[OutgoingMessage]:
         if total_cost_usd is None:
             return []
+        # An agent that starts fresh each task has nothing in its context once the task is done.
+        context = 0 if self._fresh_each_task else self._context_tokens
         usage = AgentUsageReported(
-            agent_id=self._agent_id, total_cost_usd=total_cost_usd, turns=self._turns
+            agent_id=self._agent_id,
+            total_cost_usd=total_cost_usd,
+            turns=self._turns,
+            context_tokens=context,
+            context_window=self._context_window,
         )
         return [usage]
 

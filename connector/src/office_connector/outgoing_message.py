@@ -9,6 +9,7 @@ from office_protocol.agents_listed import AgentsListed
 from office_protocol.conversation_reset import ConversationReset
 from office_protocol.permission_requested import PermissionRequested
 from office_protocol.permission_resolved import PermissionResolved
+from office_protocol.sectors_listed import SectorsListed
 
 # What the connector sends to the server: the state of the agents and what they say.
 OutgoingMessage = (
@@ -20,6 +21,7 @@ OutgoingMessage = (
     | AgentDismissed
     | AgentDismissalFailed
     | ConversationReset
+    | SectorsListed
     | AgentUsageReported
     | PermissionRequested
     | PermissionResolved

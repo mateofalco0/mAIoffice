@@ -1,9 +1,11 @@
 import asyncio
 from pathlib import Path
 
+from fake_agent_settings import FakeAgentSettings
 from fake_approvals import FakeApprovals
 from fake_session_ledger import FakeSessionLedger
 
+from office_connector.agent_settings import AgentSettings
 from office_connector.claude_events.assistant_text import AssistantText
 from office_connector.claude_events.claude_event import ClaudeEvent
 from office_connector.claude_process_factory import ClaudeProcessFactory
@@ -14,10 +16,20 @@ TIMEOUT_SECONDS = 20
 
 
 def _factory(
-    ledger: FakeSessionLedger | None = None, *, claude: str = "claude", workdir: Path = Path(".")
+    ledger: FakeSessionLedger | None = None,
+    *,
+    claude: str = "claude",
+    workdir: Path = Path("."),
+    settings: FakeAgentSettings | None = None,
 ) -> ClaudeProcessFactory:
     return ClaudeProcessFactory(
-        claude, workdir, 1.0, FakeApprovals(), OrchestratorMode.CHAT, ledger or FakeSessionLedger()
+        claude,
+        workdir,
+        1.0,
+        FakeApprovals(),
+        OrchestratorMode.CHAT,
+        ledger or FakeSessionLedger(),
+        settings or FakeAgentSettings(),
     )
 
 
@@ -80,3 +92,23 @@ def test_a_session_that_cannot_be_resumed_is_forgotten() -> None:
     asyncio.run(_factory(ledger).discard("mailer"))
 
     assert ledger.lookup("mailer") is None
+
+
+def test_an_agent_only_gets_the_connected_apps_when_its_settings_ask_for_them() -> None:
+    settings = FakeAgentSettings(
+        {"inbox": AgentSettings(sector=1, connectors=True, fresh_each_task=False)}
+    )
+    factory = _factory(settings=settings)
+
+    assert "--strict-mcp-config" not in factory.prepare("inbox")
+    assert "--strict-mcp-config" in factory.prepare("builder")
+
+
+def test_chelo_keeps_the_connected_apps_only_while_some_agent_needs_them() -> None:
+    settings = FakeAgentSettings()
+    factory = _factory(settings=settings)
+    assert "--strict-mcp-config" in factory.prepare("chelo")
+
+    settings.remember("inbox", AgentSettings(sector=1, connectors=True, fresh_each_task=False))
+
+    assert "--strict-mcp-config" not in factory.prepare("chelo")

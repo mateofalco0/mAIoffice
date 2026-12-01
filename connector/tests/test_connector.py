@@ -6,6 +6,7 @@ from fake_agent_catalog import FakeAgentCatalog
 from fake_console import FakeConsole
 from fake_link import FakeLink
 from fake_permission_answers import FakePermissionAnswers
+from fake_sector_names import FakeSectorNames
 from fake_sessions import FakeSessions
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status import AgentStatus
@@ -29,7 +30,12 @@ def _connector(
     link: FakeLink, sessions: FakeSessions, console: FakeConsole | None = None
 ) -> Connector:
     return Connector(
-        link, sessions, console or FakeConsole(), FakeAgentCatalog(), FakePermissionAnswers()
+        link,
+        sessions,
+        console or FakeConsole(),
+        FakeAgentCatalog(),
+        FakePermissionAnswers(),
+        FakeSectorNames(),
     )
 
 

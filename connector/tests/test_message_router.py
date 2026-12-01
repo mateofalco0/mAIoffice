@@ -2,6 +2,7 @@ import asyncio
 
 from fake_agent_catalog import FakeAgentCatalog
 from fake_permission_answers import FakePermissionAnswers
+from fake_sector_names import FakeSectorNames
 from fake_sessions import FakeSessions
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_created import AgentCreated
@@ -19,16 +20,24 @@ from office_protocol.chat_message_sent import ChatMessageSent
 from office_protocol.conversation_reset import ConversationReset
 from office_protocol.conversation_reset_requested import ConversationResetRequested
 from office_protocol.permission_answered import PermissionAnswered
+from office_protocol.sector_rename_requested import SectorRenameRequested
+from office_protocol.sectors_listed import SectorsListed
 from office_protocol.session_opened import SessionOpened
 
 from office_connector.agent_already_exists_error import AgentAlreadyExistsError
 from office_connector.agent_not_found_error import AgentNotFoundError
 from office_connector.message_router import MessageRouter
+from office_connector.sector_full_error import SectorFullError
+
+ROOM_NAMES = ("Development", "Inbox", "Documents", "General")
 
 
 def _router(catalog: FakeAgentCatalog | None = None) -> tuple[MessageRouter, FakeSessions]:
     sessions = FakeSessions()
-    return MessageRouter(sessions, catalog or FakeAgentCatalog(), FakePermissionAnswers()), sessions
+    router = MessageRouter(
+        sessions, catalog or FakeAgentCatalog(), FakePermissionAnswers(), FakeSectorNames()
+    )
+    return router, sessions
 
 
 def test_a_message_for_chelo_goes_to_chelos_session() -> None:
@@ -108,13 +117,32 @@ def test_an_error_without_a_description_is_still_reported() -> None:
     assert isinstance(failure, AgentCreationFailed)
 
 
-def test_the_agent_list_is_sent_when_asked_for() -> None:
+def test_the_agent_list_and_the_room_names_are_sent_when_asked_for() -> None:
     summary = AgentSummary(name="mailer", description="Writes mail")
     router, _ = _router(FakeAgentCatalog([summary]))
 
     outgoing = asyncio.run(router.handle(AgentsListRequested()))
 
-    assert outgoing == [AgentsListed(agents=(summary,))]
+    assert outgoing == [AgentsListed(agents=(summary,)), SectorsListed(names=ROOM_NAMES)]
+
+
+def test_renaming_a_room_answers_with_all_the_names() -> None:
+    router, _ = _router()
+
+    outgoing = asyncio.run(router.handle(SectorRenameRequested(slot=1, name="Marketing")))
+
+    assert outgoing == [SectorsListed(names=("Development", "Marketing", "Documents", "General"))]
+
+
+def test_creating_an_agent_in_a_full_room_says_so() -> None:
+    catalog = FakeAgentCatalog()
+    catalog.failure = SectorFullError(0)
+    router, _ = _router(catalog)
+
+    [failure] = asyncio.run(router.handle(_creation_request()))
+
+    assert isinstance(failure, AgentCreationFailed)
+    assert "full" in failure.reason
 
 
 def test_messages_that_are_not_for_the_connector_are_ignored() -> None:
@@ -127,7 +155,7 @@ def test_messages_that_are_not_for_the_connector_are_ignored() -> None:
 
 def test_the_users_answer_to_a_permission_goes_to_the_permission_broker() -> None:
     answers = FakePermissionAnswers()
-    router = MessageRouter(FakeSessions(), FakeAgentCatalog(), answers)
+    router = MessageRouter(FakeSessions(), FakeAgentCatalog(), answers, FakeSectorNames())
 
     outgoing = asyncio.run(router.handle(PermissionAnswered(request_id="r-1", allowed=True)))
 

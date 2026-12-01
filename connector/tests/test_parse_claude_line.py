@@ -3,6 +3,7 @@ import json
 import pytest
 
 from office_connector.claude_events.assistant_text import AssistantText
+from office_connector.claude_events.context_measured import ContextMeasured
 from office_connector.claude_events.parse_claude_line import parse_claude_line
 from office_connector.claude_events.subagent_finished import SubagentFinished
 from office_connector.claude_events.subagent_started import SubagentStarted
@@ -160,5 +161,86 @@ def test_a_failed_result_with_nothing_to_say_has_no_detail(extra: dict[str, obje
 
 def test_a_result_that_worked_has_no_error_detail() -> None:
     line = json.dumps({"type": "result", "is_error": False, "result": "all good"})
+
+    assert parse_claude_line(line) == [TurnFinished(is_error=False)]
+
+
+def _assistant_with(usage: object, *blocks: dict[str, object], parent: str | None = None) -> str:
+    return json.dumps(
+        {
+            "type": "assistant",
+            "parent_tool_use_id": parent,
+            "message": {"content": list(blocks), "usage": usage},
+        }
+    )
+
+
+def test_the_context_is_everything_the_model_was_given_cached_or_not() -> None:
+    usage = {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 591,
+        "cache_read_input_tokens": 17465,
+    }
+
+    assert parse_claude_line(_assistant_with(usage)) == [ContextMeasured(tokens=18058)]
+
+
+def test_the_context_comes_before_what_the_agent_does() -> None:
+    usage = {"input_tokens": 10, "cache_read_input_tokens": 90}
+
+    line = _assistant_with(usage, {"type": "text", "text": "hi"})
+
+    assert parse_claude_line(line) == [ContextMeasured(tokens=100), AssistantText("hi")]
+
+
+def test_what_a_helper_agent_was_given_is_not_the_context_of_the_main_conversation() -> None:
+    usage = {"input_tokens": 2, "cache_read_input_tokens": 500}
+
+    line = _assistant_with(usage, {"type": "text", "text": "hi"}, parent="toolu_1")
+
+    assert parse_claude_line(line) == [AssistantText("hi")]
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        None,
+        "lots",
+        {},
+        {"input_tokens": "2"},
+        {"input_tokens": True},
+        {"cache_read_input_tokens": 5},
+    ],
+)
+def test_a_message_without_usable_usage_measures_nothing(usage: object) -> None:
+    assert parse_claude_line(_assistant_with(usage)) == []
+
+
+def test_the_size_of_the_window_comes_with_the_result() -> None:
+    line = json.dumps(
+        {
+            "type": "result",
+            "is_error": False,
+            "modelUsage": {"claude-sonnet-5-5": {"contextWindow": 1000000}},
+        }
+    )
+
+    assert parse_claude_line(line) == [TurnFinished(is_error=False, context_window=1000000)]
+
+
+@pytest.mark.parametrize(
+    "model_usage",
+    [
+        None,
+        "x",
+        {},
+        {"m": "x"},
+        {"m": {}},
+        {"m": {"contextWindow": "big"}},
+        {"m": {"contextWindow": True}},
+    ],
+)
+def test_a_result_without_a_usable_window_has_none(model_usage: object) -> None:
+    line = json.dumps({"type": "result", "is_error": False, "modelUsage": model_usage})
 
     assert parse_claude_line(line) == [TurnFinished(is_error=False)]

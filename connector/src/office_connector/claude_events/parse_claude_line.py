@@ -2,11 +2,14 @@ import json
 
 from office_connector.claude_events.assistant_text import AssistantText
 from office_connector.claude_events.claude_event import ClaudeEvent
+from office_connector.claude_events.context_measured import ContextMeasured
 from office_connector.claude_events.subagent_finished import SubagentFinished
 from office_connector.claude_events.subagent_started import SubagentStarted
 from office_connector.claude_events.thinking import Thinking
 from office_connector.claude_events.tool_use import ToolUse
 from office_connector.claude_events.turn_finished import TurnFinished
+
+CACHED_TOKEN_KEYS = ("cache_creation_input_tokens", "cache_read_input_tokens")
 
 
 def parse_claude_line(line: str) -> list[ClaudeEvent]:
@@ -26,11 +29,39 @@ def parse_claude_line(line: str) -> list[ClaudeEvent]:
                 is_error=parsed.get("is_error") is True,
                 total_cost_usd=_cost(parsed.get("total_cost_usd")),
                 error_detail=_error_detail(parsed) if parsed.get("is_error") is True else None,
+                context_window=_context_window(parsed.get("modelUsage")),
             )
         ]
     if kind == "assistant":
         return _assistant_events(parsed)
     return []
+
+
+def _count(value: object) -> int | None:
+    # A bool is an int in Python, but true is not a number of tokens.
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _context_window(model_usage: object) -> int | None:
+    # The first model listed is the one the conversation runs on.
+    if not isinstance(model_usage, dict) or not model_usage:
+        return None
+    first = next(iter(model_usage.values()))
+    return _count(first.get("contextWindow")) if isinstance(first, dict) else None
+
+
+def _context_tokens(event: dict[str, object], message: dict[str, object]) -> ContextMeasured | None:
+    # What a helper agent was given is its own context, not the conversation's.
+    if event.get("parent_tool_use_id") is not None:
+        return None
+    usage = message.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    given = _count(usage.get("input_tokens"))
+    if given is None:
+        return None
+    cached = (_count(usage.get(key)) or 0 for key in CACHED_TOKEN_KEYS)
+    return ContextMeasured(tokens=given + sum(cached))
 
 
 def _error_detail(result: dict[str, object]) -> str | None:
@@ -78,7 +109,8 @@ def _assistant_events(event: dict[str, object]) -> list[ClaudeEvent]:
     if not isinstance(content, list):
         return []
     events = (_block_event(block) for block in content)
-    return [event for event in events if event is not None]
+    measured = _context_tokens(event, message)
+    return [*([measured] if measured else []), *(e for e in events if e is not None)]
 
 
 def _block_event(block: object) -> ClaudeEvent | None:

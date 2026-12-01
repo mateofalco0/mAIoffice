@@ -14,8 +14,9 @@ def _command(
     config: str = "{}",
     mode: OrchestratorMode = OrchestratorMode.CHAT,
     session: SessionStart = NEW,
+    connectors: bool = False,
 ) -> list[str]:
-    return build_claude_command(path, agent, budget, config, mode, session)
+    return build_claude_command(path, agent, budget, config, mode, session, connectors)
 
 
 def test_it_runs_the_given_executable_in_streaming_mode() -> None:
@@ -100,3 +101,20 @@ def test_a_remembered_session_is_picked_up_where_it_was_left() -> None:
 
     assert command[command.index("--resume") + 1] == NEW.session_id
     assert "--session-id" not in command
+
+
+def test_no_session_loads_the_skills_and_commands_that_agents_never_use() -> None:
+    for agent in (None, "mailer"):
+        assert "--disable-slash-commands" in _command(agent)
+
+
+def test_a_session_only_loads_the_connected_apps_of_agents_that_asked_for_them() -> None:
+    assert "--strict-mcp-config" in _command("mailer", connectors=False)
+    assert "--strict-mcp-config" not in _command("mailer", connectors=True)
+
+
+def test_the_office_approval_tool_is_still_loaded_when_other_servers_are_left_out() -> None:
+    command = _command("mailer", config="CFG", connectors=False)
+
+    assert "--strict-mcp-config" in command
+    assert command[command.index("--mcp-config") + 1] == "CFG"

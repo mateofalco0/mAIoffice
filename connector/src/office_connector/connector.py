@@ -10,6 +10,7 @@ from office_connector.console import Console
 from office_connector.message_router import MessageRouter
 from office_connector.outgoing_message import OutgoingMessage
 from office_connector.permission_answers import PermissionAnswers
+from office_connector.sector_names import SectorNames
 from office_connector.server_link import ServerLink
 
 UNREADABLE_MESSAGE_NOTICE = "Ignored a message from the server that it could not understand."
@@ -23,11 +24,12 @@ class Connector:
         console: Console,
         catalog: AgentCatalog,
         permissions: PermissionAnswers,
+        sector_names: SectorNames,
     ) -> None:
         self._link = link
         self._sessions = sessions
         self._console = console
-        self._router = MessageRouter(sessions, catalog, permissions)
+        self._router = MessageRouter(sessions, catalog, permissions, sector_names)
 
     async def run(self) -> None:
         pumps = [

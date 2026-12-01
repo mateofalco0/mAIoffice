@@ -4,6 +4,7 @@ from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.agent_usage_reported import AgentUsageReported
 
 from office_connector.claude_events.assistant_text import AssistantText
+from office_connector.claude_events.context_measured import ContextMeasured
 from office_connector.claude_events.subagent_finished import SubagentFinished
 from office_connector.claude_events.subagent_started import SubagentStarted
 from office_connector.claude_events.thinking import Thinking
@@ -240,3 +241,51 @@ def test_a_snapshot_says_what_every_agent_in_the_session_is_doing() -> None:
 
 def test_a_snapshot_of_a_session_where_nothing_happened_is_empty() -> None:
     assert EventTranslator("chelo").snapshot() == []
+
+
+def test_measuring_the_context_says_nothing_by_itself() -> None:
+    assert EventTranslator("chelo").translate(ContextMeasured(tokens=30000)) == []
+
+
+def test_the_usage_report_says_how_full_the_context_is() -> None:
+    translator = EventTranslator("chelo")
+    translator.begin_turn()
+    translator.translate(ContextMeasured(tokens=30000))
+
+    [_, usage] = translator.translate(
+        TurnFinished(is_error=False, total_cost_usd=0.1, context_window=1000000)
+    )
+
+    assert isinstance(usage, AgentUsageReported)
+    assert (usage.context_tokens, usage.context_window) == (30000, 1000000)
+
+
+def test_the_usage_report_keeps_the_last_window_it_was_told_when_a_result_has_none() -> None:
+    translator = EventTranslator("chelo")
+    translator.translate(TurnFinished(is_error=False, total_cost_usd=0.1, context_window=200000))
+
+    [usage] = translator.translate(TurnFinished(is_error=False, total_cost_usd=0.2))
+
+    assert isinstance(usage, AgentUsageReported)
+    assert usage.context_window == 200000
+
+
+def test_an_agent_that_starts_fresh_each_task_reports_an_empty_context() -> None:
+    translator = EventTranslator("lead", fresh_each_task=True)
+    translator.translate(ContextMeasured(tokens=30000))
+
+    [usage] = translator.translate(
+        TurnFinished(is_error=False, total_cost_usd=0.1, context_window=1000000)
+    )
+
+    assert isinstance(usage, AgentUsageReported)
+    assert (usage.context_tokens, usage.context_window) == (0, 1000000)
+
+
+def test_ending_a_session_quietly_only_sets_everyone_idle() -> None:
+    translator = EventTranslator("lead")
+    translator.begin_turn()
+
+    assert translator.end_session(announce=False) == [
+        AgentStatusChanged(agent_id="lead", status=AgentStatus.IDLE)
+    ]
