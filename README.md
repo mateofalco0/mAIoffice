@@ -101,20 +101,28 @@ The page says when the connector is online.
   is a file in `~/.claude/agents`, the format Claude Code already reads.
 - **Work in four sectors.** The office has a room in each corner, built from the start, and chelo
   sits in the middle. Rename a room from **Sectors**, and pick the room of each agent when you
-  create it. A room holds four agents. Agents you wrote by hand work in the first room.
+  create it. A room holds five agents, the five of the cheloassistant flow. Agents you wrote by hand
+  work in the first room.
+- **Teach an agent** to change what you wrote when you made it: description, instructions, model,
+  tools, turn limit, sector and connected apps. The name stays, because it is how the agent is found.
+- **Talk to one agent at a time.** Picking an agent shows only your conversation with it. What the
+  office says (an agent was created, an error) shows in chelo's.
+- **Hear when an agent finishes.** A short sound plays when an agent that was working goes idle.
+  **Sound: on** in the top bar turns it all off, and each card has its own button to mute that
+  agent. The choice is kept in your browser.
 - **Keep the cost down.** Each agent's card shows how full its context is. Every session loads
-  without your skills and commands, and without connected apps (Gmail, Drive) unless you tick
-  **Connected apps** for that agent, which on a quick test cut a session's starting context from
-  about 32k to about 8k tokens. **Start fresh after each task** ends an agent's conversation when it
-  finishes, so a long job does not carry the last one along. **New conversation** does the same on
-  demand.
+  without your skills and commands, and without connected apps unless you pick them for that agent
+  (Gmail, Google Drive, Docs, Sheets; the last two are made through Drive), which on a quick test cut
+  a session's starting context from about 32k to about 8k tokens. Every task of an agent but chelo
+  starts with an empty conversation, so a long job does not carry the last one along. **New
+  conversation** does the same for chelo on demand. An agent's connected apps are added to its list of
+  tools for you, because that list is closed: anything it does not name is out of the agent's reach.
+  Gmail has to be authorized for Claude Code first (`/mcp` in Claude Code).
 - **Build a team.** An agent with the `Agent` tool in its file can hand work to the others, and
   Claude Code lets that go three levels deep. Write the loop in the lead's instructions: builder,
   reviewer, repeat until the reviewer passes it, with a limit on the rounds.
 - **Dismiss an agent**: deletes its file for good, ends its session and takes it out of the office.
   The page asks twice first, and chelo cannot be dismissed.
-- **Start a new conversation** with any agent: ends its session so the next message begins with an
-  empty context. The agent itself stays as it was.
 - **Approve or deny** every action that needs permission. The agent waits with an exclamation mark
   over its head until you answer. No answer in two minutes counts as a no.
 - **Delegate**: chelo hands work to your agents, and the one doing the work is the one that moves.
