@@ -3,9 +3,17 @@ import json
 
 import pytest
 from fake_peer import FakePeer
+from office_protocol.agent_created import AgentCreated
+from office_protocol.agent_creation_failed import AgentCreationFailed
+from office_protocol.agent_summary import AgentSummary
+from office_protocol.agent_usage_reported import AgentUsageReported
+from office_protocol.agents_list_requested import AgentsListRequested
+from office_protocol.agents_listed import AgentsListed
 from office_protocol.chat_message_sent import ChatMessageSent
 from office_protocol.message import parse_message
-from pydantic import ValidationError
+from office_protocol.permission_answered import PermissionAnswered
+from office_protocol.permission_requested import PermissionRequested
+from pydantic import BaseModel, ValidationError
 
 from office_server.forbidden_message_error import ForbiddenMessageError
 from office_server.pairing_registry import PairingRegistry
@@ -109,3 +117,60 @@ def test_an_agent_reply_from_the_connector_reaches_the_browser() -> None:
 
     assert json.loads(browser.sent[0])["text"] == "done"
     assert connector.sent == []
+
+
+def _message_json(message: object) -> str:
+    assert isinstance(message, BaseModel)
+    return message.model_dump_json()
+
+
+SUMMARY = AgentSummary(name="mailer", description="Writes email")
+FROM_BROWSER = [
+    AgentsListRequested(),
+    PermissionAnswered(request_id="r-1", allowed=True),
+]
+FROM_CONNECTOR = [
+    AgentsListed(agents=(SUMMARY,)),
+    AgentCreated(agent=SUMMARY),
+    AgentCreationFailed(name="mailer", reason="It already exists"),
+    PermissionRequested(request_id="r-1", agent_id="builder", tool_name="Bash", summary="ls"),
+    AgentUsageReported(agent_id="chelo", total_cost_usd=0.1, turns=1),
+]
+
+
+@pytest.mark.parametrize("message", FROM_BROWSER)
+def test_the_browser_may_ask_for_the_agent_list_and_answer_permissions(message: BaseModel) -> None:
+    relay, code, connector, _ = _paired_relay()
+
+    asyncio.run(relay.forward(code, Side.BROWSER, _message_json(message)))
+
+    assert len(connector.sent) == 1
+
+
+@pytest.mark.parametrize("message", FROM_CONNECTOR)
+def test_the_connector_may_report_agents_and_ask_for_permissions(message: BaseModel) -> None:
+    relay, code, _, browser = _paired_relay()
+
+    asyncio.run(relay.forward(code, Side.CONNECTOR, _message_json(message)))
+
+    assert len(browser.sent) == 1
+
+
+@pytest.mark.parametrize("message", FROM_CONNECTOR)
+def test_the_browser_cannot_pose_as_the_connector(message: BaseModel) -> None:
+    relay, code, connector, browser = _paired_relay()
+
+    with pytest.raises(ForbiddenMessageError):
+        asyncio.run(relay.forward(code, Side.BROWSER, _message_json(message)))
+
+    assert connector.sent == [] and browser.sent == []
+
+
+@pytest.mark.parametrize("message", FROM_BROWSER)
+def test_the_connector_cannot_pose_as_the_browser(message: BaseModel) -> None:
+    relay, code, connector, browser = _paired_relay()
+
+    with pytest.raises(ForbiddenMessageError):
+        asyncio.run(relay.forward(code, Side.CONNECTOR, _message_json(message)))
+
+    assert connector.sent == [] and browser.sent == []
