@@ -5,9 +5,10 @@ from pydantic import Field, TypeAdapter
 from office_protocol.agent_create_requested import AgentCreateRequested
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.chat_message_sent import ChatMessageSent
+from office_protocol.session_opened import SessionOpened
 
 Message = Annotated[
-    AgentStatusChanged | ChatMessageSent | AgentCreateRequested,
+    AgentStatusChanged | ChatMessageSent | AgentCreateRequested | SessionOpened,
     Field(discriminator="type"),
 ]
 

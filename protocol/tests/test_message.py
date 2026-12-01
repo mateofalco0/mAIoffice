@@ -8,6 +8,7 @@ from office_protocol.agent_status import AgentStatus
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.chat_message_sent import ChatMessageSent
 from office_protocol.message import parse_message
+from office_protocol.session_opened import SessionOpened
 
 
 def test_parses_a_status_change() -> None:
@@ -52,3 +53,9 @@ def test_rejects_text_that_is_not_json() -> None:
 def test_rejects_a_known_type_with_invalid_content() -> None:
     with pytest.raises(ValidationError):
         parse_message('{"type": "chat_message_sent", "agent_id": "orchestrator", "text": " "}')
+
+
+def test_parses_a_session_opened_notice() -> None:
+    raw = '{"type": "session_opened", "pairing_code": "abc123"}'
+
+    assert parse_message(raw) == SessionOpened(pairing_code="abc123")

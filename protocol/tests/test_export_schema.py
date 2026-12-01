@@ -3,7 +3,12 @@ from pathlib import Path
 
 from office_protocol.export_schema import render_schema, write_schema
 
-MESSAGE_TYPES = {"agent_status_changed", "chat_message_sent", "agent_create_requested"}
+MESSAGE_TYPES = {
+    "agent_status_changed",
+    "chat_message_sent",
+    "agent_create_requested",
+    "session_opened",
+}
 
 
 def test_schema_describes_every_message_type() -> None:
