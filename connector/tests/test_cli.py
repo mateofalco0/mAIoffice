@@ -1,0 +1,90 @@
+import io
+import runpy
+import sys
+from pathlib import Path
+
+import pytest
+from threaded_server import ThreadedServer
+from websockets.asyncio.server import ServerConnection
+
+from office_connector.cli import main
+
+FAKE_CLAUDE = Path(__file__).parent / "fake_claude.py"
+NOWHERE = "ws://127.0.0.1:1"
+
+
+def _main(arguments: list[str], environ: dict[str, str] | None = None) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    code = main(arguments, environ or {}, out, err)
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_it_refuses_to_start_without_a_server_address() -> None:
+    with pytest.raises(SystemExit) as refused:
+        _main([])
+
+    assert refused.value.code == 2
+
+
+def test_it_reports_a_claude_that_is_not_installed(tmp_path: Path) -> None:
+    code, _, err = _main(
+        ["--server", NOWHERE, "--workdir", str(tmp_path), "--claude-path", "/no/such/claude"]
+    )
+
+    assert code == 1
+    assert "/no/such/claude" in err
+
+
+def test_it_reports_a_server_it_cannot_reach(tmp_path: Path) -> None:
+    code, _, err = _main(
+        ["--server", NOWHERE, "--workdir", str(tmp_path), "--claude-path", str(FAKE_CLAUDE)]
+    )
+
+    assert code == 1
+    assert "server" in err.lower()
+
+
+def test_the_server_address_can_come_from_the_environment(tmp_path: Path) -> None:
+    code, _, err = _main(
+        ["--workdir", str(tmp_path), "--claude-path", str(FAKE_CLAUDE)],
+        {"OFFICE_SERVER_URL": NOWHERE},
+    )
+
+    assert code == 1
+    assert "server" in err.lower()
+
+
+def test_the_work_folder_defaults_to_where_it_was_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    code, _, err = _main(["--server", NOWHERE, "--claude-path", str(FAKE_CLAUDE)])
+
+    assert code == 1
+    assert "server" in err.lower()
+
+
+def test_running_the_package_as_a_program_needs_a_server_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["office_connector"])
+    monkeypatch.delenv("OFFICE_SERVER_URL", raising=False)
+
+    with pytest.raises(SystemExit) as refused:
+        runpy.run_module("office_connector", run_name="__main__")
+
+    assert refused.value.code == 2
+
+
+def test_a_server_that_closes_normally_ends_the_connector_with_success(tmp_path: Path) -> None:
+    async def hang_up(connection: ServerConnection) -> None:
+        await connection.close()
+
+    with ThreadedServer(hang_up) as server:
+        code, _, err = _main(
+            ["--server", server.url, "--workdir", str(tmp_path), "--claude-path", str(FAKE_CLAUDE)]
+        )
+
+    assert code == 0
+    assert err == ""

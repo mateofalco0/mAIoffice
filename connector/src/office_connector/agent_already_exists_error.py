@@ -1,0 +1,2 @@
+class AgentAlreadyExistsError(Exception):
+    pass
