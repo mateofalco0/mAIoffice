@@ -2,7 +2,7 @@ from collections.abc import Sequence
 
 from office_connector.approval_tool import PERMISSION_PROMPT_TOOL
 from office_connector.chelo_prompt import chelo_prompt
-from office_connector.connector_apps import denied_connector_tools
+from office_connector.connector_apps import allowed_connector_tools, denied_connector_tools
 from office_connector.orchestrator_mode import OrchestratorMode
 from office_connector.session_start import SessionStart
 
@@ -27,7 +27,7 @@ def build_claude_command(
         # Claude Code stops the session once its estimated spend reaches this, whatever it is doing.
         "--max-budget-usd",
         str(budget_usd),
-        # Anything that needs permission is asked of the user in the web app, never decided here.
+        # Anything that needs permission is asked of the user in the web app.
         "--mcp-config",
         mcp_config,
         "--permission-prompt-tool",
@@ -41,6 +41,10 @@ def build_claude_command(
     if connectors:
         # The apps chosen stay, and the other connectors Office knows of leave the context.
         command += ["--disallowedTools", ",".join(denied_connector_tools(connectors))]
+        allowed = allowed_connector_tools(connectors)
+        if allowed:
+            # Looking at the mail is allowed beforehand; everything else is still asked.
+            command += ["--allowedTools", ",".join(allowed)]
     else:
         # Only the servers passed above load, which leaves every connected app out of the context.
         command.append("--strict-mcp-config")

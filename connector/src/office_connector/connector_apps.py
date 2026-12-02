@@ -75,6 +75,19 @@ GMAIL_SAFE_TOOLS: tuple[str, ...] = (
 )
 
 
+# The ones of those that only look. Reading a mailbox takes one call for every message, so asking
+# each time buries the person in questions. Writing a draft is still asked: it is what an agent
+# could use to carry something out of the mail it read.
+GMAIL_READ_TOOLS: tuple[str, ...] = (
+    "get_draft",
+    "get_message",
+    "get_thread",
+    "list_drafts",
+    "list_labels",
+    "search_threads",
+)
+
+
 def _gmail_tool(name: str) -> str:
     return f"{TOOL_PREFIX}{GMAIL_SERVER}__{name}"
 
@@ -90,6 +103,13 @@ def tool_patterns_for(apps: Sequence[str]) -> list[str]:
         else:
             patterns.append(f"{TOOL_PREFIX}{server}__*")
     return patterns
+
+
+def allowed_connector_tools(apps: Sequence[str]) -> list[str]:
+    """The tools of the given apps that are used without asking the person."""
+    if GMAIL_SERVER not in {SERVER_OF_APP[app] for app in apps}:
+        return []
+    return [_gmail_tool(tool) for tool in GMAIL_READ_TOOLS]
 
 
 def denied_connector_tools(apps: Sequence[str]) -> list[str]:

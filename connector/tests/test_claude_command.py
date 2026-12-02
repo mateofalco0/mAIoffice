@@ -1,3 +1,5 @@
+import pytest
+
 from office_connector.chelo_prompt import chelo_prompt
 from office_connector.claude_command import build_claude_command
 from office_connector.orchestrator_mode import OrchestratorMode
@@ -138,3 +140,17 @@ def test_a_gmail_session_names_the_tools_that_send_and_delete_as_denied() -> Non
     assert "mcp__claude_ai_Gmail__send_message" in denied
     assert "mcp__claude_ai_Gmail__trash_thread" in denied
     assert "mcp__claude_ai_Gmail__create_draft" not in denied
+
+
+def test_a_gmail_session_reads_the_mail_without_asking_but_asks_before_drafting() -> None:
+    command = _command("mailer", connectors=("gmail",))
+
+    allowed = command[command.index("--allowedTools") + 1].split(",")
+    assert "mcp__claude_ai_Gmail__get_message" in allowed
+    assert "mcp__claude_ai_Gmail__search_threads" in allowed
+    assert "mcp__claude_ai_Gmail__create_draft" not in allowed
+
+
+@pytest.mark.parametrize("connectors", [(), ("google-drive",)])
+def test_a_session_without_gmail_is_allowed_nothing_beforehand(connectors: tuple[str, ...]) -> None:
+    assert "--allowedTools" not in _command("mailer", connectors=connectors)

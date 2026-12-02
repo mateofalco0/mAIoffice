@@ -119,7 +119,8 @@ The page says when the connector is online.
   tools for you, because that list is closed: anything it does not name is out of the agent's reach.
   Gmail has to be authorized for Claude Code first (`/mcp` in Claude Code). **Gmail in Office reads
   mail and writes drafts, and nothing more**: the tools that send, reply, forward, delete, move to
-  spam or change labels are left out of the agent's list and also denied in its session.
+  spam or change labels are left out of the agent's list and also denied in its session. Searching
+  and opening mail happens without asking you; creating or changing a draft asks first.
 - **Build a team.** An agent with the `Agent` tool in its file can hand work to the others, and
   Claude Code lets that go three levels deep. Write the loop in the lead's instructions: builder,
   reviewer, repeat until the reviewer passes it, with a limit on the rounds.

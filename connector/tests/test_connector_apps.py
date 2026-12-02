@@ -2,6 +2,7 @@ from office_connector.connector_apps import (
     GMAIL_ALL_TOOLS,
     GMAIL_SAFE_TOOLS,
     KNOWN_SERVERS,
+    allowed_connector_tools,
     denied_connector_tools,
     tool_patterns_for,
 )
@@ -107,3 +108,32 @@ def test_without_gmail_the_whole_connector_is_denied_instead() -> None:
 
     assert f"{GMAIL}*" in denied
     assert f"{GMAIL}send_message" not in denied
+
+
+def test_with_gmail_looking_at_the_mail_needs_no_permission() -> None:
+    allowed = allowed_connector_tools(("gmail", "google-drive"))
+
+    assert sorted(allowed) == [
+        f"{GMAIL}{tool}"
+        for tool in (
+            "get_draft",
+            "get_message",
+            "get_thread",
+            "list_drafts",
+            "list_labels",
+            "search_threads",
+        )
+    ]
+
+
+def test_writing_a_draft_still_needs_permission() -> None:
+    allowed = allowed_connector_tools(("gmail",))
+
+    assert f"{GMAIL}create_draft" not in allowed
+    assert f"{GMAIL}update_draft" not in allowed
+    assert set(allowed) <= set(tool_patterns_for(("gmail",)))
+
+
+def test_nothing_is_allowed_beforehand_without_gmail() -> None:
+    assert allowed_connector_tools(("google-drive", "google-docs")) == []
+    assert allowed_connector_tools(()) == []
