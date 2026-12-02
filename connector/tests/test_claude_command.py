@@ -129,3 +129,12 @@ def test_the_office_approval_tool_is_still_loaded_when_other_servers_are_left_ou
 
     assert "--strict-mcp-config" in command
     assert command[command.index("--mcp-config") + 1] == "CFG"
+
+
+def test_a_gmail_session_names_the_tools_that_send_and_delete_as_denied() -> None:
+    command = _command("mailer", connectors=("gmail",))
+
+    denied = command[command.index("--disallowedTools") + 1].split(",")
+    assert "mcp__claude_ai_Gmail__send_message" in denied
+    assert "mcp__claude_ai_Gmail__trash_thread" in denied
+    assert "mcp__claude_ai_Gmail__create_draft" not in denied

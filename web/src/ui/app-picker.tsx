@@ -25,7 +25,8 @@ export function AppPicker({ chosen, onChange }: AppPickerProps) {
         ))}
         <small>
           Each app costs context in every session, so pick only what the agent needs. Docs and Sheets
-          are made through Google Drive.
+          are made through Google Drive. Gmail reads your mail and writes drafts, but it never sends or
+          deletes anything.
         </small>
       </fieldset>
     </details>

@@ -169,7 +169,9 @@ def test_tools_are_split_on_commas_and_trimmed() -> None:
 def test_an_agent_with_connected_apps_is_allowed_their_tools_as_well() -> None:
     text = render_agent_file(_request(connectors=["gmail", "google-sheets"]))
 
-    assert "tools: Read, Grep, mcp__claude_ai_Gmail__*, mcp__claude_ai_Google_Drive__*\n" in text
+    tools = next(line for line in text.splitlines() if line.startswith("tools:"))
+    assert "mcp__claude_ai_Google_Drive__*" in tools
+    assert "mcp__claude_ai_Gmail__create_draft" in tools
 
 
 def test_an_agent_with_every_tool_needs_nothing_added_for_its_apps() -> None:
@@ -185,3 +187,12 @@ def test_the_tools_added_for_the_apps_are_not_read_back_as_tools_the_user_chose(
 
     assert summary is not None
     assert summary.tools == ("Read", "Grep")
+
+
+def test_a_gmail_agent_is_not_given_the_tools_that_send_or_delete() -> None:
+    text = render_agent_file(_request(connectors=["gmail"]))
+
+    tools = next(line for line in text.splitlines() if line.startswith("tools:"))
+    assert "send_message" not in tools
+    assert "trash_thread" not in tools
+    assert "mcp__claude_ai_Gmail__*" not in tools

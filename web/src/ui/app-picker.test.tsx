@@ -51,4 +51,10 @@ describe("AppPicker", () => {
     expect(screen.getByText(/costs context in every session/i)).toBeTruthy();
     expect(screen.getByText(/docs and sheets are made through google drive/i)).toBeTruthy();
   });
+
+  it("says that Gmail can read and write drafts but never send or delete", () => {
+    render(<AppPicker chosen={[]} onChange={vi.fn()} />);
+
+    expect(screen.getByText(/gmail reads your mail and writes drafts, but it never sends or deletes/i)).toBeTruthy();
+  });
 });
