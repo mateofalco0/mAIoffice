@@ -110,6 +110,10 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory, chime =
     connection.current?.send({ type: "sector_rename_requested", slot, name });
   }
 
+  function moveAgent(name: string, sector: number): void {
+    connection.current?.send({ type: "agent_move_requested", name, sector });
+  }
+
   function answerPermission(requestId: string, allowed: boolean): void {
     connection.current?.send({ type: "permission_answered", request_id: requestId, allowed });
   }
@@ -183,7 +187,12 @@ export function App({ serverUrl, onUnauthorized, account, socketFactory, chime =
         {account}
       </header>
       <section className="stage">
-        <OfficeCanvas agents={office.agents} sectorNames={office.sectors} reducedMotion={reducedMotion} />
+        <OfficeCanvas
+          agents={office.agents}
+          sectorNames={office.sectors}
+          reducedMotion={reducedMotion}
+          onMove={canAct ? moveAgent : undefined}
+        />
       </section>
       <aside className="side">
         {office.connectorOnline === false && (

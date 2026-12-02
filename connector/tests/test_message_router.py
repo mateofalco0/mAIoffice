@@ -1,5 +1,6 @@
 import asyncio
 
+import pytest
 from fake_agent_catalog import FakeAgentCatalog
 from fake_permission_answers import FakePermissionAnswers
 from fake_sector_names import FakeSectorNames
@@ -10,6 +11,7 @@ from office_protocol.agent_creation_failed import AgentCreationFailed
 from office_protocol.agent_dismiss_requested import AgentDismissRequested
 from office_protocol.agent_dismissal_failed import AgentDismissalFailed
 from office_protocol.agent_dismissed import AgentDismissed
+from office_protocol.agent_move_requested import AgentMoveRequested
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status import AgentStatus
 from office_protocol.agent_status_changed import AgentStatusChanged
@@ -307,3 +309,35 @@ def test_a_rewrite_error_without_a_description_is_still_reported() -> None:
     [failure] = asyncio.run(router.handle(_teaching()))
 
     assert isinstance(failure, AgentUpdateFailed)
+
+
+def test_moving_an_agent_answers_with_the_agent_in_its_new_sector() -> None:
+    catalog = FakeAgentCatalog([AgentSummary(name="mailer", description="Writes mail")])
+    router, sessions = _router(catalog)
+
+    outgoing = asyncio.run(router.handle(AgentMoveRequested(name="mailer", sector=3)))
+
+    assert outgoing == [
+        AgentUpdated(agent=AgentSummary(name="mailer", description="Writes mail", sector=3))
+    ]
+    assert sessions.ended == []
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        (AgentNotFoundError("mailer"), "no agent"),
+        (SectorFullError(3), "full"),
+        (OSError(13, "Permission denied"), "Permission denied"),
+        (OSError(), "OSError"),
+    ],
+)
+def test_a_move_that_cannot_be_done_says_why(failure: Exception, reason: str) -> None:
+    catalog = FakeAgentCatalog()
+    catalog.failure = failure
+    router, _ = _router(catalog)
+
+    [answer] = asyncio.run(router.handle(AgentMoveRequested(name="mailer", sector=3)))
+
+    assert isinstance(answer, AgentUpdateFailed)
+    assert reason in answer.reason

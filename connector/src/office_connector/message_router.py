@@ -4,6 +4,7 @@ from office_protocol.agent_creation_failed import AgentCreationFailed
 from office_protocol.agent_dismiss_requested import AgentDismissRequested
 from office_protocol.agent_dismissal_failed import AgentDismissalFailed
 from office_protocol.agent_dismissed import AgentDismissed
+from office_protocol.agent_move_requested import AgentMoveRequested
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_update_failed import AgentUpdateFailed
 from office_protocol.agent_update_requested import AgentUpdateRequested
@@ -58,6 +59,8 @@ class MessageRouter:
             return await self._reset_conversation(message)
         if isinstance(message, AgentUpdateRequested):
             return [self._update_agent(message)]
+        if isinstance(message, AgentMoveRequested):
+            return [self._move_agent(message)]
         if isinstance(message, PermissionAnswered):
             self._permissions.answer(message.request_id, message.allowed)
             return []
@@ -113,6 +116,19 @@ class MessageRouter:
             cause = error.strerror or type(error).__name__
             return AgentUpdateFailed(
                 name=request.name, reason=f"The agent file could not be rewritten: {cause}."
+            )
+
+    def _move_agent(self, request: AgentMoveRequested) -> OutgoingMessage:
+        try:
+            return AgentUpdated(agent=self._catalog.move(request.name, request.sector))
+        except AgentNotFoundError:
+            return AgentUpdateFailed(name=request.name, reason=NOT_FOUND_REASON)
+        except SectorFullError:
+            return AgentUpdateFailed(name=request.name, reason=SECTOR_FULL_REASON)
+        except OSError as error:
+            cause = error.strerror or type(error).__name__
+            return AgentUpdateFailed(
+                name=request.name, reason=f"The agent could not be moved: {cause}."
             )
 
     async def _dismiss_agent(self, request: AgentDismissRequested) -> OutgoingMessage:

@@ -4,6 +4,7 @@ from office_protocol.agent_creation_failed import AgentCreationFailed
 from office_protocol.agent_dismiss_requested import AgentDismissRequested
 from office_protocol.agent_dismissal_failed import AgentDismissalFailed
 from office_protocol.agent_dismissed import AgentDismissed
+from office_protocol.agent_move_requested import AgentMoveRequested
 from office_protocol.agent_replied import AgentReplied
 from office_protocol.agent_status_changed import AgentStatusChanged
 from office_protocol.agent_update_failed import AgentUpdateFailed
@@ -34,6 +35,7 @@ _ALLOWED_FROM: dict[Side, tuple[type[BaseModel], ...]] = {
         ChatMessageSent,
         AgentCreateRequested,
         AgentDismissRequested,
+        AgentMoveRequested,
         AgentUpdateRequested,
         AgentsListRequested,
         ConversationResetRequested,

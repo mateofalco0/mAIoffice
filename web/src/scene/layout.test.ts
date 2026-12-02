@@ -5,17 +5,27 @@ import {
   DESK_HEIGHT,
   DESK_WIDTH,
   DOOR,
+  OFFICE_HEIGHT,
+  PING_PONG_TABLE,
+  POOL,
+  REST_PLACES,
+  STROLL_POINTS,
   SCENE_HEIGHT,
   SCENE_WIDTH,
   WALL_HEIGHT,
   deskPosition,
   doorwayOf,
+  isInPool,
+  restPlace,
   roomOf,
   routeToBossSeat,
   routeToSeat,
   seatFor,
+  sectorAt,
+  strollPoint,
   type Point,
 } from "./layout";
+import { SPRITE_HEIGHT, SPRITE_WIDTH } from "./sprites";
 
 const SECTORS = [0, 1, 2, 3] as const;
 const SLOTS = Array.from({ length: DESKS_PER_ROOM }, (_, slot) => slot);
@@ -35,9 +45,9 @@ describe("the office rooms", () => {
     expect(roomOf(1).x + roomOf(1).width).toBe(SCENE_WIDTH);
     expect(roomOf(1).y).toBe(WALL_HEIGHT);
     expect(roomOf(2).x).toBe(0);
-    expect(roomOf(2).y + roomOf(2).height).toBe(SCENE_HEIGHT);
+    expect(roomOf(2).y + roomOf(2).height).toBe(OFFICE_HEIGHT);
     expect(roomOf(3).x + roomOf(3).width).toBe(SCENE_WIDTH);
-    expect(roomOf(3).y + roomOf(3).height).toBe(SCENE_HEIGHT);
+    expect(roomOf(3).y + roomOf(3).height).toBe(OFFICE_HEIGHT);
   });
 
   it("leaves a lobby between the rooms, wide enough for chelo's desk", () => {
@@ -164,5 +174,79 @@ describe("walking to chelo's desk", () => {
     expect(route[0]?.y).toBe(DOOR.y);
     expect(route.at(-1)).toEqual(seatFor(BOSS_DESK));
     expect(route[0]?.x).toBe(route[1]?.x);
+  });
+});
+
+describe("the places to be when there is nothing to do", () => {
+  const places = Array.from({ length: REST_PLACES }, (_, index) => restPlace(index));
+  const of = (activity: string) => places.filter((place) => place.activity === activity);
+
+  it("gives the first two a place at the ping pong table, below the rooms, facing each other", () => {
+    const [left, right] = [restPlace(0), restPlace(1)];
+
+    expect([left.activity, right.activity]).toEqual(["pingpong", "pingpong"]);
+    expect([left.facing, right.facing]).toEqual(["right", "left"]);
+    expect(left.y).toBeGreaterThanOrEqual(OFFICE_HEIGHT);
+    expect(left.x + SPRITE_WIDTH).toBeLessThanOrEqual(PING_PONG_TABLE.x);
+    expect(right.x).toBeGreaterThanOrEqual(PING_PONG_TABLE.x + PING_PONG_TABLE.width);
+  });
+
+  it("then sends one for a walk and the next to the pool, in turns", () => {
+    expect([2, 3, 4, 5].map((index) => restPlace(index).activity)).toEqual(["stroll", "pool", "stroll", "pool"]);
+  });
+
+  it("puts every swimmer in a place of its own, inside the scene", () => {
+    for (const place of of("pool")) {
+      expect(place.x).toBeGreaterThanOrEqual(POOL.x);
+      expect(place.x + SPRITE_WIDTH).toBeLessThanOrEqual(POOL.x + POOL.width);
+      expect(place.y).toBeGreaterThanOrEqual(POOL.y);
+      expect(place.y + SPRITE_HEIGHT + 12).toBeLessThanOrEqual(SCENE_HEIGHT);
+    }
+    expect(new Set(of("pool").map((place) => `${String(place.x)},${String(place.y)}`)).size).toBe(of("pool").length);
+  });
+
+  it("walks around the office and into every sector, each starting somewhere else", () => {
+    for (const point of STROLL_POINTS) expect(point.y).toBeLessThan(OFFICE_HEIGHT);
+    const visited = STROLL_POINTS.map(sectorAt).filter((sector) => sector !== null);
+    expect(visited.sort()).toEqual([0, 1, 2, 3]);
+    expect(new Set([2, 4, 6].map((index) => restPlace(index).leg)).size).toBe(3);
+  });
+
+  it("refuses a place or a point of the walk that does not exist", () => {
+    expect(() => restPlace(-1)).toThrow(RangeError);
+    expect(() => strollPoint(STROLL_POINTS.length)).toThrow(RangeError);
+  });
+
+  it("shares the places once every one is taken", () => {
+    expect(restPlace(REST_PLACES)).toEqual(restPlace(2));
+  });
+});
+
+describe("being in the water", () => {
+  it("is true all along the pool, from its rim down", () => {
+    expect(isInPool({ x: POOL.x + 20, y: POOL.y })).toBe(true);
+    expect(isInPool(restPlace(3))).toBe(true);
+  });
+
+  it("is false beside the pool and in the rooms above it", () => {
+    expect(isInPool({ x: POOL.x + POOL.width, y: POOL.y + 10 })).toBe(false);
+    expect(isInPool({ x: POOL.x + 20, y: POOL.y - 20 })).toBe(false);
+    expect(isInPool(restPlace(0))).toBe(false);
+  });
+});
+
+describe("which sector a point is in", () => {
+  it("is the room around it", () => {
+    for (const sector of SECTORS) {
+      const room = roomOf(sector);
+
+      expect(sectorAt({ x: room.x + 1, y: room.y + 1 })).toBe(sector);
+      expect(sectorAt({ x: room.x + room.width - 1, y: room.y + room.height - 1 })).toBe(sector);
+    }
+  });
+
+  it("is none in the lobby or by the pool", () => {
+    expect(sectorAt({ x: BOSS_DESK.x, y: BOSS_DESK.y })).toBeNull();
+    expect(sectorAt({ x: POOL.x + 10, y: POOL.y + 10 })).toBeNull();
   });
 });

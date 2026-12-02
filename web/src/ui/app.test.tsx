@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SCENE_HEIGHT, SCENE_WIDTH, deskPosition, roomOf } from "../scene/layout";
+import { FakeContext } from "../test-support/fake-context";
 import { FakeSocket } from "../test-support/fake-socket";
 import { App } from "./app";
 
@@ -850,5 +852,48 @@ describe("App", () => {
         vi.restoreAllMocks();
       }
     });
+  });
+});
+
+describe("App, moving agents", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks to move an agent that is dragged onto another sector", () => {
+    let pending: ((time: number) => void)[] = [];
+    const runFrame = () => {
+      const callbacks = pending;
+      pending = [];
+      for (const callback of callbacks) callback(0);
+    };
+    vi.stubGlobal("requestAnimationFrame", (callback: (time: number) => void) => pending.push(callback));
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    // With less motion everyone is at their desk from the first frame.
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new FakeContext() as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, SCENE_WIDTH, SCENE_HEIGHT));
+    vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(SCENE_WIDTH);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(SCENE_HEIGHT);
+    const { sockets } = mount();
+    const socket = lastSocket(sockets);
+    act(() => {
+      socket.open();
+    });
+    act(() => {
+      socket.receive(JSON.stringify({ type: "agents_listed", agents: [{ name: "mailer", description: "Mail", sector: 0 }] }));
+    });
+    act(runFrame);
+    // Chelo is listed first, so mailer is the first at a desk of the first room.
+    const desk = deskPosition(0, 0);
+    const from = { x: desk.x + 16, y: desk.y + 5 };
+    const to = roomOf(3);
+    const canvas = screen.getByRole("img", { name: /office/i });
+
+    fireEvent.pointerDown(canvas, { clientX: from.x, clientY: from.y });
+    fireEvent.pointerUp(canvas, { clientX: to.x + 90, clientY: to.y + 60 });
+
+    expect(JSON.parse(socket.sent.at(-1) ?? "")).toEqual({ type: "agent_move_requested", name: "mailer", sector: 3 });
   });
 });

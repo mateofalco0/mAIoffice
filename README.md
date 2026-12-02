@@ -103,6 +103,12 @@ The page says when the connector is online.
   sits in the middle. Rename a room from **Sectors**, and pick the room of each agent when you
   create it. A room holds five agents, the five of the cheloassistant flow. Agents you wrote by hand
   work in the first room.
+- **Drag an agent to another room** with the pointer, by the character or its desk. Only its room
+  changes; its file is not rewritten. A room with no free desk refuses it.
+- **See who is working.** Only an agent with something to do sits at its desk: it runs there when
+  you or chelo ask it something, and stays until it is done. The others play ping pong, swim or walk
+  around the office and into the sectors, and change places every twenty seconds, even when only one
+  is free. Chelo stays put.
 - **Teach an agent** to change what you wrote when you made it: description, instructions, model,
   tools, turn limit, sector and connected apps. The name stays, because it is how the agent is found.
 - **Talk to one agent at a time.** Picking an agent shows only your conversation with it. What the

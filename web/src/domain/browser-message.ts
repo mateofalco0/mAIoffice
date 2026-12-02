@@ -1,6 +1,7 @@
 import type {
   AgentCreateRequested,
   AgentDismissRequested,
+  AgentMoveRequested,
   AgentUpdateRequested,
   AgentsListRequested,
   ChatMessageSent,
@@ -13,6 +14,7 @@ export type BrowserMessage =
   | ChatMessageSent
   | AgentCreateRequested
   | AgentDismissRequested
+  | AgentMoveRequested
   | AgentUpdateRequested
   | AgentsListRequested
   | ConversationResetRequested

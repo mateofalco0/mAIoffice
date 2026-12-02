@@ -37,13 +37,7 @@ class OfficeCatalog:
         )
 
     def update(self, request: AgentUpdateRequested) -> AgentSummary:
-        agents = self.list_agents()
-        if not any(agent.name == request.name for agent in agents):
-            raise AgentNotFoundError(request.name)
-        # The agent's own desk is free for it, so staying in its room is always allowed.
-        others = [a for a in agents if a.sector == request.sector and a.name != request.name]
-        if len(others) >= MAX_AGENTS_PER_SECTOR:
-            raise SectorFullError(request.sector)
+        self._agent_with_a_desk_in(request.name, request.sector)
         summary = self._folder.update(request)
         self._settings.remember(
             request.name, AgentSettings(sector=request.sector, connectors=request.connectors)
@@ -52,9 +46,27 @@ class OfficeCatalog:
             update={"sector": request.sector, "connectors": request.connectors}
         )
 
+    def move(self, name: str, sector: int) -> AgentSummary:
+        # Only the room changes, so the agent's file is left exactly as it is.
+        agent = self._agent_with_a_desk_in(name, sector)
+        self._settings.remember(name, AgentSettings(sector=sector, connectors=agent.connectors))
+        return agent.model_copy(update={"sector": sector})
+
     def dismiss(self, name: str) -> None:
         self._folder.dismiss(name)
         self._settings.forget(name)
+
+    def _agent_with_a_desk_in(self, name: str, sector: int) -> AgentSummary:
+        """The agent of that name, as long as there is a desk for it in the sector."""
+        agents = self.list_agents()
+        agent = next((a for a in agents if a.name == name), None)
+        if agent is None:
+            raise AgentNotFoundError(name)
+        # The agent's own desk is free for it, so staying in its room is always allowed.
+        others = [a for a in agents if a.sector == sector and a.name != name]
+        if len(others) >= MAX_AGENTS_PER_SECTOR:
+            raise SectorFullError(sector)
+        return agent
 
     def _placed(self, agent: AgentSummary) -> AgentSummary:
         settings = self._settings.lookup(agent.name) or DEFAULT_AGENT_SETTINGS

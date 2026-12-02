@@ -23,6 +23,13 @@ class FakeAgentCatalog:
             raise self.failure
         self.agents = [agent for agent in self.agents if agent.name != name]
 
+    def move(self, name: str, sector: int) -> AgentSummary:
+        if self.failure is not None:
+            raise self.failure
+        moved = next(a for a in self.agents if a.name == name).model_copy(update={"sector": sector})
+        self.agents = [moved if agent.name == name else agent for agent in self.agents]
+        return moved
+
     def update(self, request: AgentUpdateRequested) -> AgentSummary:
         if self.failure is not None:
             raise self.failure

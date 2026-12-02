@@ -8,6 +8,7 @@ from office_protocol.agent_creation_failed import AgentCreationFailed
 from office_protocol.agent_dismiss_requested import AgentDismissRequested
 from office_protocol.agent_dismissal_failed import AgentDismissalFailed
 from office_protocol.agent_dismissed import AgentDismissed
+from office_protocol.agent_move_requested import AgentMoveRequested
 from office_protocol.agent_summary import AgentSummary
 from office_protocol.agent_update_failed import AgentUpdateFailed
 from office_protocol.agent_update_requested import AgentUpdateRequested
@@ -143,6 +144,7 @@ SUMMARY = AgentSummary(name="mailer", description="Writes email")
 FROM_BROWSER = [
     AgentsListRequested(),
     AgentDismissRequested(name="mailer"),
+    AgentMoveRequested(name="mailer", sector=2),
     AgentUpdateRequested(
         name="mailer", description="Writes", model="haiku", instructions="Be brief."
     ),

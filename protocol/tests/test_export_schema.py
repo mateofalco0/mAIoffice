@@ -18,6 +18,7 @@ MESSAGE_TYPES = {
     "agent_created",
     "agent_creation_failed",
     "agent_dismiss_requested",
+    "agent_move_requested",
     "agent_dismissed",
     "agent_dismissal_failed",
     "agent_update_requested",

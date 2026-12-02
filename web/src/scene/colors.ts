@@ -26,4 +26,17 @@ export const COLORS = {
   plantLeaf: "#4a9a5b",
   namePlate: "#10151f",
   nameText: "#f2ead8",
+  restFloor: "#c8b58e",
+  restFloorAlt: "#c1ad85",
+  restWall: "#7d6a4d",
+  poolEdge: "#e9e4d4",
+  water: "#3fa7d6",
+  waterRipple: "#a8e0f2",
+  pingPongTable: "#2f7d5b",
+  pingPongNet: "#eef3ee",
+  pingPongLeg: "#33404a",
+  paddle: "#d9483b",
+  ball: "#ffffff",
+  // Marks the room a dragged agent would be dropped in.
+  dropTarget: "#7ef0c9",
 } as const;

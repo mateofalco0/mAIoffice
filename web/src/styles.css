@@ -86,12 +86,14 @@ textarea {
 }
 
 .office-scene {
-  width: min(100cqw, calc(100cqh * 1.5));
+  width: min(100cqw, calc(100cqh * 480 / 424));
   max-width: 1400px;
-  aspect-ratio: 480 / 320;
+  aspect-ratio: 480 / 424;
   object-fit: contain;
   image-rendering: pixelated;
   border: 4px solid #0a0d13;
+  /* A finger on the picture drags an agent instead of scrolling the page. */
+  touch-action: none;
 }
 
 .side {

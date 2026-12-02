@@ -188,3 +188,52 @@ def test_teaching_an_agent_that_does_not_exist_changes_nothing(tmp_path: Path) -
         catalog.update(_teaching("ghost"))
 
     assert settings.lookup("ghost") is None
+
+
+def test_moving_an_agent_changes_its_sector_and_keeps_its_apps(tmp_path: Path) -> None:
+    catalog, settings = _catalog(tmp_path)
+    catalog.create(_request(sector=0, connectors=["gmail"]))
+
+    summary = catalog.move("mailer", 3)
+
+    assert (summary.name, summary.sector, summary.connectors) == ("mailer", 3, ("gmail",))
+    assert settings.lookup("mailer") == AgentSettings(sector=3, connectors=("gmail",))
+
+
+def test_moving_an_agent_leaves_its_file_exactly_as_it_was(tmp_path: Path) -> None:
+    catalog, _ = _catalog(tmp_path)
+    by_hand = "---\nname: by-hand\ndescription: Written by hand\ncolor: green\n---\nWork.\n"
+    (tmp_path / "by-hand.md").write_text(by_hand, encoding="utf-8")
+
+    catalog.move("by-hand", 2)
+
+    assert (tmp_path / "by-hand.md").read_text(encoding="utf-8") == by_hand
+
+
+def test_moving_an_agent_that_does_not_exist_is_refused(tmp_path: Path) -> None:
+    catalog, settings = _catalog(tmp_path)
+
+    with pytest.raises(AgentNotFoundError):
+        catalog.move("ghost", 1)
+
+    assert settings.lookup("ghost") is None
+
+
+def test_a_move_into_a_full_sector_is_refused_and_nothing_changes(tmp_path: Path) -> None:
+    catalog, settings = _catalog(tmp_path)
+    for index in range(MAX_AGENTS_PER_SECTOR):
+        catalog.create(_request(f"agent-{index}", sector=1))
+    catalog.create(_request(sector=0))
+
+    with pytest.raises(SectorFullError):
+        catalog.move("mailer", 1)
+
+    assert settings.lookup("mailer") == AgentSettings(sector=0, connectors=())
+
+
+def test_an_agent_may_be_moved_to_the_full_sector_it_is_already_in(tmp_path: Path) -> None:
+    catalog, _ = _catalog(tmp_path)
+    for index in range(MAX_AGENTS_PER_SECTOR):
+        catalog.create(_request(f"agent-{index}", sector=1))
+
+    assert catalog.move("agent-0", 1).sector == 1
